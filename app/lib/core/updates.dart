@@ -50,10 +50,16 @@ Future<String> downloadUrl(
         key = archiveKey(system, platformVersion ?? Platform.version);
     }
     final asset = release.downloads[key];
+    if (asset == null &&
+        linuxPackagings.any((kind) => key.startsWith('$kind-')) &&
+        release.url.isNotEmpty) {
+      // A release without this copy's packaging: its page.
+      return release.url;
+    }
     if (asset == null) {
       throw const FormatException('No download for this system');
     }
-    return asset.url;
+    return latestLink(asset.url);
   }
   if (!release.url.contains('/releases/tag/')) return release.url;
   final String name;
@@ -71,7 +77,24 @@ Future<String> downloadUrl(
   } else {
     return release.url;
   }
-  return releaseFileUrl(release.url, name);
+  return latestLink(releaseFileUrl(release.url, name));
+}
+
+/// A GitHub release file's link that keeps working: the newest release's
+/// file of the same name (releases/latest/download), with the version taken
+/// out of the name (each release carries its files under fixed names too),
+/// so a link a user passes on never fetches an old version. Other links
+/// stay as they are.
+String latestLink(String url) {
+  final match = RegExp(
+    r'^(https://github\.com/[^/]+/[^/]+/releases)/download/[^/]+/([^/?#]+)$',
+  ).firstMatch(url);
+  if (match == null) return url;
+  final file = match[2]!.replaceFirst(
+    RegExp(r'^Arman-VPN-\d+\.\d+\.\d+-'),
+    'Arman-VPN-',
+  );
+  return '${match[1]}/latest/download/$file';
 }
 
 /// The APK's name part for processor [abi].
@@ -82,15 +105,12 @@ String apkName(String abi) =>
 String windowsName({required bool installed}) =>
     installed ? 'Windows-Setup-x64.exe' : 'Windows-x64.zip';
 
-/// The file `Arman-VPN-<version>-[name]` in the release whose page is
-/// [releaseUrl] (".../releases/tag/v1.2.3"): its versioned name, so the
-/// downloaded file says which version it is.
-String releaseFileUrl(String releaseUrl, String name) {
-  final tag = releaseUrl.substring(releaseUrl.lastIndexOf('/') + 1);
-  final version = tag.replaceFirst(RegExp('^[vV]'), '');
-  return '${releaseUrl.replaceFirst('/releases/tag/', '/releases/download/')}'
-      '/Arman-VPN-$version-$name';
-}
+/// The file `Arman-VPN-[name]` in the release whose page is [releaseUrl]
+/// (".../releases/tag/v1.2.3"). Releases after 1.0.22 carry their files
+/// under these fixed names only.
+String releaseFileUrl(String releaseUrl, String name) =>
+    '${releaseUrl.replaceFirst('/releases/tag/', '/releases/download/')}'
+    '/Arman-VPN-$name';
 
 /// The APK for processor [abi] in the release whose page is [releaseUrl].
 String apkUrl(String releaseUrl, String abi) =>
@@ -157,12 +177,27 @@ abstract final class Updates {
   /// The version the user asked to install: it installs once downloaded.
   static String? _wanted;
 
+  /// The version the user asked for with Update in this run. Only its
+  /// download shows, with its progress or why it failed: one that
+  /// automatic updates start downloads unseen, as a browser's does, however
+  /// long a slow network makes it take, and tries again later when it
+  /// fails ([retryAfter]); the notice says so once it is ready.
+  static String? _userAsked;
+
+  /// Whether the user asked for [version] with Update in this run.
+  static bool userAsked(String version) => _userAsked == version;
+
+  /// How long a failed automatic download waits before it is tried again
+  /// (it goes on where it stopped).
+  @visibleForTesting
+  static Duration retryAfter = const Duration(hours: 1);
+
   /// Whether the first status since the start was looked at.
   static bool _started = false;
 
-  /// The versions automatic updates asked to download in this run, so a
-  /// failed one waits for the next start.
-  static final _downloadsAsked = <String>{};
+  /// When automatic updates last asked to download each version in this
+  /// run, so a failed one waits [retryAfter] before it is asked again.
+  static final _downloadsAsked = <String, DateTime>{};
 
   /// Starts looking. [args] are the app's own (`--autostart`, `--hidden`,
   /// `--data-dir=`), which a new version installed at the start keeps; an
@@ -201,7 +236,8 @@ abstract final class Updates {
     _first?.cancel();
     _timer?.cancel();
     _core?.removeListener(_onStatus);
-    _first = _timer = _core = _settings = _wanted = null;
+    _first = _timer = _core = _settings = _wanted = _userAsked = null;
+    retryAfter = const Duration(hours: 1);
     _started = false;
     _startArgs = const [];
     _downloadsAsked.clear();
@@ -270,12 +306,15 @@ abstract final class Updates {
     }
     if (update.downloading || update.installing) return;
     if (update.ready && update.version == release.version) return;
-    if (!_downloadsAsked.add(release.version)) return;
+    final now = DateTime.now();
+    final asked = _downloadsAsked[release.version];
+    if (asked != null && now.difference(asked) < retryAfter) return;
+    _downloadsAsked[release.version] = now;
     final Map<String, Object?>? source;
     try {
       source = release.installSource();
-    } on FormatException catch (e) {
-      failure.value = '$e';
+    } on FormatException {
+      // Nothing to download for this system: the notice still offers it.
       return;
     }
     unawaited(
@@ -300,7 +339,7 @@ abstract final class Updates {
       await _installReady(current);
       return;
     }
-    _wanted = release.version;
+    _wanted = _userAsked = release.version;
     try {
       await core.downloadUpdate(
         release.version,
@@ -341,8 +380,14 @@ abstract final class Updates {
   }
 
   static Future<void> _due({bool force = false}) async {
-    final last = _settings?.updateCheckedAt;
-    if (!force && last != null && DateTime.now().difference(last) < every) {
+    final settings = _settings;
+    if (!force &&
+        settings != null &&
+        !checkDue(
+          settings.updateCheckedAt,
+          settings.updateCheckedBy,
+          DateTime.now(),
+        )) {
       return;
     }
     try {
@@ -356,6 +401,16 @@ abstract final class Updates {
       // No network, or GitHub not reachable: the next hour tries again.
     }
   }
+
+  /// Whether the daily look is due: a day after the last one, or at once
+  /// when another version (the one this update replaced) made it.
+  @visibleForTesting
+  static bool checkDue(
+    DateTime? last,
+    String by,
+    DateTime now, {
+    String version = appVersion,
+  }) => last == null || by != version || now.difference(last) >= every;
 
   /// The result of a look that worked, here or on the About page: a newer
   /// [release], or null when this version is the newest.
@@ -389,6 +444,9 @@ abstract final class Updates {
       updateCheckedAt: android && check == UpdateCheck.manual
           ? null
           : DateTime.now(),
+      updateCheckedBy: android && check == UpdateCheck.manual
+          ? null
+          : appVersion,
       updateVersion: release?.version ?? '',
       updateUrl: release?.url ?? '',
       updateDetails: release?.toJson() ?? const {},

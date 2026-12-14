@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -42,6 +43,11 @@ func Apply(dataDir string) error {
 		return errors.New("incomplete instructions")
 	}
 	logx.Info("update: installing from=%s to=%s app=%s", p.From, p.To, p.AppDir)
+	if p.AppImage != "" {
+		// This copy of the core runs outside the AppImage, so it was not
+		// told by its own start: the app is the file, which starts again.
+		thePackage = appImagePackage(p.AppImage)
+	}
 	unlock, err := lockApp(dataDir)
 	if errors.Is(err, errUpdateRunning) {
 		// That update starts the app again.
@@ -63,7 +69,8 @@ func Apply(dataDir string) error {
 	appDir := p.AppDir
 	if err != nil {
 		result.Error = err.Error()
-		logx.Error("update: failed err=%s", logx.Err(err))
+		result.Denied = waitErr == nil && errors.Is(err, fs.ErrPermission)
+		logx.Error("update: failed denied=%t err=%s", result.Denied, logx.Err(err))
 	} else {
 		logx.Info("update: installed version=%s", p.To)
 		appDir = relocate(appDir)

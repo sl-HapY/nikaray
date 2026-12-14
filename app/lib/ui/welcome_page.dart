@@ -129,6 +129,7 @@ class _WelcomePageState extends State<WelcomePage> {
                   const SizedBox(height: 28),
                   DropdownButtonFormField<String>(
                     initialValue: _language,
+                    isExpanded: true,
                     decoration: InputDecoration(
                       labelText: l.language,
                       prefixIcon: const Icon(Icons.translate_rounded),
@@ -139,10 +140,7 @@ class _WelcomePageState extends State<WelcomePage> {
                       for (final code in AppSettings.supportedLanguages)
                         DropdownMenuItem(
                           value: code,
-                          child: Text(
-                            languageNames[code]!,
-                            style: languageStyle(code),
-                          ),
+                          child: LanguageLabel(code),
                         ),
                     ],
                   ),

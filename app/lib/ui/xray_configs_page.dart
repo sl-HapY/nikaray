@@ -44,7 +44,18 @@ class _XrayConfigsPageState extends State<XrayConfigsPage> {
   @override
   void initState() {
     super.initState();
+    widget.core.addListener(_onCoreUpdate);
     _load();
+  }
+
+  @override
+  void dispose() {
+    widget.core.removeListener(_onCoreUpdate);
+    super.dispose();
+  }
+
+  void _onCoreUpdate() {
+    if (mounted && !_loading) _load();
   }
 
   Future<void> _load() async {
@@ -325,13 +336,13 @@ class _XrayConfigsPageState extends State<XrayConfigsPage> {
               leading: const Icon(Icons.cloud_download_outlined),
               title: Text(l.xrayFreeConfigs),
               subtitle: Text(l.xrayFreeConfigsHint),
-              onTap: () async {
+                onTap: () async {
                 Navigator.pop(ctx);
-                final ok = await showXrayFreeConfigsDialog(
+                await showXrayFreeConfigsDialog(
                   context,
                   widget.core,
                 );
-                if (ok == true && mounted) await _load();
+                if (mounted) await _load();
               },
             ),
           ],
@@ -389,11 +400,11 @@ class _XrayConfigsPageState extends State<XrayConfigsPage> {
                 ),
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final ok = await showXrayFreeConfigsDialog(
+                    await showXrayFreeConfigsDialog(
                       context,
                       widget.core,
                     );
-                    if (ok == true && mounted) await _load();
+                    if (mounted) await _load();
                   },
                   icon: const Icon(Icons.cloud_download_outlined, size: 18),
                   label: Text(

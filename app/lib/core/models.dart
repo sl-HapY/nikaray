@@ -115,6 +115,91 @@ class ProxyInfo {
 }
 
 /// The public IP websites see (Mozilla's exit).
+/// `GET /api/warp`: WARP's state with what its engine's log said: the
+/// Cloudflare gateway, WARP's own exit, and the last lines.
+class WarpInfo {
+  WarpInfo.fromJson(Map<String, Object?> j)
+    : available = _bool(j['available']),
+      only = _bool(j['only']),
+      on = _bool(j['on']),
+      active = _bool(j['active']),
+      ready = _bool(j['ready']),
+      gateway = _str(j['gateway']),
+      exit = _str(j['exit']),
+      network = _str(j['network']),
+      networkCountry = _str(j['network_country']),
+      colo = _str(j['colo']),
+      coloCity = _str(j['colo_city']),
+      latency = _str(j['latency']),
+      lines = [
+        for (final l in (j['lines'] as List<Object?>? ?? const []))
+          if (l is String) l,
+      ];
+
+  final bool available, on, active, ready, only;
+
+  /// [network] is this network's operator ("AS44244 Irancell"), "" before
+  /// the core looked it up.
+  final String gateway, exit, network;
+
+  /// [networkCountry] is the operator's country code; [colo] WARP's
+  /// Cloudflare data center ("FRA") and [latency] the time to it ("384ms").
+  final String networkCountry, colo, latency;
+
+  /// [colo]'s city ("Frankfurt"), when the core knows it.
+  final String coloCity;
+  final List<String> lines;
+
+  /// The data center for people: "Cloudflare Frankfurt", or its code.
+  String get coloName => cloudflarePlace(coloCity, colo);
+}
+
+/// "Cloudflare Frankfurt", or "Cloudflare FRA" for a data center whose city
+/// is not known; "" for none.
+String cloudflarePlace(String city, String code) => city.isNotEmpty
+    ? 'Cloudflare $city'
+    : code.isNotEmpty
+    ? 'Cloudflare $code'
+    : '';
+
+/// `POST /api/warp/test`: one request through WARP, and where Cloudflare
+/// saw it come from.
+class WarpTest {
+  WarpTest.fromJson(Map<String, Object?> j)
+    : ok = _bool(j['ok']),
+      ms = _int(j['ms']),
+      ip = _str(j['ip']),
+      colo = _str(j['colo']),
+      coloCity = _str(j['colo_city']),
+      country = _str(j['country']),
+      error = _str(j['error']);
+
+  final bool ok;
+  final int ms;
+  final String ip, colo, coloCity, country, error;
+}
+
+/// The upstream proxy's test (`POST /api/upstream-proxy/test`): what it
+/// speaks ([kinds]: socks5, http), where its traffic leaves, and how fast;
+/// or where it failed ([stage]: address, proxy) and why, in a few words.
+class UpstreamTest {
+  UpstreamTest.fromJson(Map<String, Object?> j)
+    : ok = _bool(j['ok']),
+      stage = _str(j['stage']),
+      error = _str(j['error']),
+      kinds = [
+        for (final k in j['kinds'] as List? ?? const []) '$k',
+      ],
+      ms = _int(j['ms']),
+      ip = _str(j['ip']),
+      country = _str(j['country']);
+
+  final bool ok;
+  final String stage, error, ip, country;
+  final List<String> kinds;
+  final int ms;
+}
+
 class ExitInfo {
   ExitInfo.fromJson(Map<String, Object?> j)
     : ipv4 = _str(j['ipv4']),
@@ -252,6 +337,10 @@ abstract final class Failure {
   /// (network.upstream_proxy).
   static const upstreamProxy = 'upstream_proxy';
 
+  /// WARP did not carry it: not up yet (it searches on a new network), or
+  /// it refused that destination; through WARP, also its way to Mozilla.
+  static const warp = 'warp';
+
   /// As [unreachable], on an internet that already goes through a VPN's
   /// exit (another Firefox VPN), which lets only web ports through.
   static const insideVpn = 'inside_vpn';
@@ -280,7 +369,9 @@ class TunState {
       serviceVersion = _str(j['service_version']),
       installed = _bool(j['installed']),
       programsSupported = _bool(j['programs_supported']),
-      refusedUdp = _str(j['refused_udp']);
+      refusedUdp = _str(j['refused_udp']),
+      upstreamProgram = _str(j['upstream_program']),
+      upstreamLoop = _str(j['upstream_loop']);
 
   /// off, starting, on, or error.
   final String state;
@@ -300,6 +391,15 @@ class TunState {
   /// The file name of the last program whose UDP (a call or a game) the
   /// running TUN refused, while it does not skip the VPN; "" for none.
   final String refusedUdp;
+
+  /// The program of the upstream proxy on this computer, which skips the
+  /// VPN by itself while the TUN runs; "" for none.
+  final String upstreamProgram;
+
+  /// The upstream proxy's address when it is on this computer and its
+  /// program could not skip the VPN (not found, or macOS): its connections
+  /// loop back into the VPN. "" otherwise.
+  final String upstreamLoop;
 
   bool get on => state == 'on';
   bool get starting => state == 'starting';
@@ -375,7 +475,8 @@ class UpdateResult {
     : from = _str(j['from']),
       to = _str(j['to']),
       ok = _bool(j['ok']),
-      error = _str(j['error']);
+      error = _str(j['error']),
+      denied = _bool(j['denied']);
 
   final String from;
   final String to;
@@ -383,6 +484,10 @@ class UpdateResult {
   /// The new version runs; otherwise the old one was kept or put back.
   final bool ok;
   final String error;
+
+  /// The system refused to change the app's files (on macOS, App
+  /// Management), so trying again does not help.
+  final bool denied;
 }
 
 /// A real delay below this many milliseconds is good; more may be a passing
@@ -498,6 +603,21 @@ class CoreStatus {
       selectionName = _str(j['selection_name']),
       noNetwork = _bool(j['no_network']),
       upstreamProxy = _str(j['upstream_proxy']),
+      warpAvailable = _bool(_map(j['warp'])['available']),
+      warpOn = _bool(_map(j['warp'])['on']),
+      warpReady = _bool(_map(j['warp'])['ready']),
+      warpActive = _bool(_map(j['warp'])['active']),
+      warpOnly = _bool(_map(j['warp'])['only']),
+      warpStarting = _bool(_map(j['warp'])['starting']),
+      warpWays = [
+        for (final w in (_map(j['warp'])['ways'] as List?) ?? const [])
+          if (w is String) w,
+      ],
+      warpSniNames = [
+        for (final n in (_map(j['warp'])['sni_names'] as List?) ?? const [])
+          if (n is String) n,
+      ],
+      warpSni = _str(_map(j['warp'])['sni']),
       networkChangedAt = _time(j['network_changed_at']),
       dataDir = _str(j['data_dir']);
 
@@ -529,6 +649,29 @@ class CoreStatus {
 
   /// The address of the user's SOCKS5 proxy while it is on; "" otherwise.
   final String upstreamProxy;
+
+  /// WARP: whether this build has the engine, whether it may be used
+  /// (network.warp_enabled), whether its tunnel works now, and whether the
+  /// connections to Mozilla go through it ([warpActive]).
+  final bool warpAvailable, warpOn, warpReady, warpActive;
+
+  /// Everything goes through WARP alone, never Mozilla (network.warp_only).
+  final bool warpOnly;
+
+  /// A connection waits for WARP to come up, which a search on a new
+  /// network makes long; or, through WARP, its tunnel is lost and it looks
+  /// for another ([warpSearching] says either).
+  final bool warpStarting;
+
+  /// The ways this build reaches WARP's gateways by (network.warp_way).
+  final List<String> warpWays;
+
+  /// The server names suggested for network.warp_sni (the update manifest's,
+  /// then the build's own), and the one the engine uses now ("" for none).
+  final List<String> warpSniNames;
+  final String warpSni;
+  bool get warpSearching =>
+      warpStarting || ((warpActive || warpOnly) && !warpReady);
 
   bool get systemProxySet => systemProxy == 'set';
   final bool systemProxySupported;
@@ -644,6 +787,9 @@ abstract final class SignInError {
   static const tooManyCodes = 'too_many_codes';
   static const timedOut = 'timed_out';
   static const network = 'network';
+
+  /// The DNS servers in the settings failed, the system's DNS is not used.
+  static const dns = 'dns';
   static const blocked = 'blocked';
   static const tokenBlocked = 'token_blocked';
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net"
 	"path"
 	"runtime"
@@ -50,6 +51,14 @@ type TunStatus struct {
 	// RefusedUDPPath is its executable.
 	RefusedUDP     string `json:"refused_udp,omitempty"`
 	RefusedUDPPath string `json:"refused_udp_path,omitempty"`
+	// UpstreamProgram is the program of the upstream proxy on this
+	// computer (network.upstream_proxy), which skips the VPN by itself
+	// while the TUN runs: its own connections would come back into the
+	// VPN and on to it again. UpstreamLoop is the upstream proxy's address
+	// when its program was not found, or cannot skip the VPN here (macOS):
+	// its connections then loop, and the app says what to do.
+	UpstreamProgram string `json:"upstream_program,omitempty"`
+	UpstreamLoop    string `json:"upstream_loop,omitempty"`
 }
 
 // tunProgramsSupported: TunStatus.ProgramsSupported.
@@ -181,14 +190,22 @@ func (d *Daemon) TunWanted() bool {
 // reports it.
 func (d *Daemon) SetTunStatus(s TunStatus) {
 	d.tun.mu.Lock()
-	changed := d.tun.status == nil || *d.tun.status != s
+	// The first report of a TUN that is off says nothing.
+	changed := d.tun.status != nil && *d.tun.status != s || d.tun.status == nil && s.State != TunOff
 	d.tun.status = &s
 	if s.State != TunOn {
 		d.tun.refusedUDP, d.tun.refusedUDPPath = "", ""
 	}
 	d.tun.mu.Unlock()
 	if changed {
-		logx.Info("TUN state=%s code=%s message=%q", s.State, s.Code, s.Message)
+		detail := ""
+		if s.Code != "" {
+			detail += " code=" + s.Code
+		}
+		if s.Message != "" {
+			detail += fmt.Sprintf(" message=%q", s.Message)
+		}
+		logx.Info("TUN state=%s%s", s.State, detail)
 	}
 }
 
@@ -198,6 +215,21 @@ func (d *Daemon) TunMTU() int { return d.config().Tun.MTU }
 // TunPrograms is tun.programs, which the TUN sends directly.
 func (d *Daemon) TunPrograms() []config.TunProgram {
 	return slices.Clone(d.config().Tun.Programs)
+}
+
+// TunUpstream is the upstream proxy in use (network.upstream_proxy), whose
+// program the TUN leaves out when it runs on this computer; empty when none
+// is on.
+func (d *Daemon) TunUpstream() string {
+	return d.config().Network.UpstreamProxyInUse()
+}
+
+// NoteTunUpstream records what became of the upstream proxy's program
+// (TunStatus.UpstreamProgram, UpstreamLoop).
+func (d *Daemon) NoteTunUpstream(program, loop string) {
+	d.tun.mu.Lock()
+	d.tun.upstreamProgram, d.tun.upstreamLoop = program, loop
+	d.tun.mu.Unlock()
 }
 
 // NoteRefusedUDP records the program (its file name, and its executable)
@@ -226,6 +258,7 @@ func (d *Daemon) tunStatus(cfg config.Config) *TunStatus {
 		s = *d.tun.status
 	}
 	refused, refusedPath := d.tun.refusedUDP, d.tun.refusedUDPPath
+	upstreamProgram, upstreamLoop := d.tun.upstreamProgram, d.tun.upstreamLoop
 	d.tun.mu.Unlock()
 	s.Installed = d.TunInstalled != nil && d.TunInstalled()
 	s.ProgramsSupported = tunProgramsSupported
@@ -235,6 +268,9 @@ func (d *Daemon) tunStatus(cfg config.Config) *TunStatus {
 		return matchProgram(p.Name, refused)
 	}) {
 		s.RefusedUDP, s.RefusedUDPPath = refused, refusedPath
+	}
+	if s.State == TunOn {
+		s.UpstreamProgram, s.UpstreamLoop = upstreamProgram, upstreamLoop
 	}
 	return &s
 }

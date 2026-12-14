@@ -30,6 +30,10 @@ var desktopFile = func() string {
 // appDir on the new name: the applications menu's entry starts the app by
 // its new name, and the links the package carries under the old names go.
 func Migrate(appDir string) error {
+	if thePackage.image != "" {
+		// An AppImage has nothing of those versions to move.
+		return nil
+	}
 	oldExe := filepath.Join(appDir, legacyApp)
 	newExe := filepath.Join(appDir, linuxPackage.app)
 	if file := desktopFile(); file != "" {

@@ -5,6 +5,7 @@
     <string name="notification_no_network">Sem conexão com a internet</string>
     <string name="notification_proxy">Somente proxy · %1$s</string>
     <string name="notification_stop">Desconectar</string>
+    <string name="notification_restart">Reiniciar</string>
     <!-- The home-screen widget: its name and description in the widget
          picker, and what its button does (for screen readers). -->
     <string name="widget_label">Conexão rápida</string>

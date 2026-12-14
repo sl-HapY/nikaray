@@ -36,6 +36,7 @@ class OverviewPage extends StatelessWidget {
     this.onOpenConnection,
     this.onOpenUpstreamProxy,
     this.onOpenAbout,
+    this.onOpenWarp,
     this.phone = false,
   });
 
@@ -56,6 +57,9 @@ class OverviewPage extends StatelessWidget {
   final VoidCallback? onOpenUpstreamProxy;
   final VoidCallback? onOpenAbout;
 
+  /// Opens WARP's settings, from what the home page says of WARP.
+  final VoidCallback? onOpenWarp;
+
   @override
   Widget build(BuildContext context) {
     final status = core.status!;
@@ -72,6 +76,7 @@ class OverviewPage extends StatelessWidget {
         onOpenConnection: onOpenConnection,
         onOpenUpstreamProxy: onOpenUpstreamProxy,
         onOpenAbout: onOpenAbout,
+        onOpenWarp: onOpenWarp,
       );
     }
     return _DesktopHome(
@@ -84,6 +89,7 @@ class OverviewPage extends StatelessWidget {
       onOpenXrayConfigs: onOpenXrayConfigs,
       onOpenConnection: onOpenConnection,
       onOpenUpstreamProxy: onOpenUpstreamProxy,
+      onOpenWarp: onOpenWarp,
     );
   }
 }
@@ -200,6 +206,7 @@ class _ProblemBox extends StatelessWidget {
     required this.color,
     required this.icon,
     this.tooltip = '',
+    this.onTap,
   });
 
   final String text;
@@ -208,6 +215,9 @@ class _ProblemBox extends StatelessWidget {
 
   /// The core's own words, on hover or a long press.
   final String tooltip;
+
+  /// Opens where the problem is dealt with (WARP's settings).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -218,26 +228,32 @@ class _ProblemBox extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: _problemBoxWidth),
         child: Tooltip(
           message: tooltip,
-          child: Container(
-            padding: const EdgeInsetsDirectional.fromSTEB(12, 9, 14, 9),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: dark ? 0.18 : 0.11),
+          child: Material(
+            color: color.withValues(alpha: dark ? 0.18 : 0.11),
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: color.withValues(alpha: 0.4)),
+              side: BorderSide(color: color.withValues(alpha: 0.4)),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 18, color: color),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    text,
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: ink, fontWeight: FontWeight.w600),
-                  ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 9, 14, 9),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 18, color: color),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        text,
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: ink, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -260,6 +276,15 @@ void _openAccounts(
     startAddAccount(context, core, settings);
   }
 }
+
+/// The failures an account causes (signed out, refused, its data used up,
+/// none left): the home page's box opens the accounts page.
+const _accountFailures = {
+  Failure.signIn,
+  Failure.notEntitled,
+  Failure.quota,
+  Failure.noAccount,
+};
 
 /// The core handles the initial connection while an explicit attempt is pending.
 void _testAfterPowerOn(CoreController core) {
@@ -287,6 +312,7 @@ class _DesktopHome extends StatelessWidget {
     this.onOpenXrayConfigs,
     this.onOpenConnection,
     this.onOpenUpstreamProxy,
+    this.onOpenWarp,
   });
 
   final CoreController core;
@@ -300,6 +326,7 @@ class _DesktopHome extends StatelessWidget {
   final VoidCallback? onOpenXrayConfigs;
   final VoidCallback? onOpenConnection;
   final VoidCallback? onOpenUpstreamProxy;
+  final VoidCallback? onOpenWarp;
 
   /// The connection mode shown as chosen; changing it (chooseConnectionMode)
   /// keeps the proxy running and connected.
@@ -405,6 +432,18 @@ class _DesktopHome extends StatelessWidget {
     final failure = failing ? failureText(l, proxy, test) : null;
     // The last connect was given up: why, until the next one.
     final gaveUp = !on && status.connectFailure.isNotEmpty;
+    // WARP still looking is a wait; a connect through it that was given
+    // up is said as such.
+    final warpWait = !noNetwork && failure?.code == Failure.warp;
+    final warpBusy = on && !noNetwork && status.warpSearching;
+    // A failure WARP's settings may help with.
+    final aboutWarp =
+        warpWait ||
+        (failure == null && status.connectFailure == Failure.warp);
+    // A failure of the accounts': their page says what to do.
+    final aboutAccounts = _accountFailures.contains(
+      failure?.code ?? status.connectFailure,
+    );
     final connected = on && _running && !confirming;
     final accent = _accent(p);
     final ip = !showIp
@@ -500,7 +539,7 @@ class _DesktopHome extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _HomeDelay(core: core, palette: p),
+              _HomeDelay(core: core, palette: p, onOpenWarp: onOpenWarp),
               if (ip.isNotEmpty)
                 _HomePill(
                   palette: p,
@@ -517,6 +556,16 @@ class _DesktopHome extends StatelessWidget {
                 ),
             ],
           )
+        else if (warpBusy)
+          // WARP coming up, or looking for a new tunnel: a wait, said
+          // before any test fails.
+          _ProblemBox(
+            text: l.failWarp,
+            color: warpOrange,
+            icon: Icons.hourglass_top_rounded,
+            tooltip: '',
+            onTap: onOpenWarp,
+          )
         else if (failing || noNetwork || gaveUp)
           // Not connecting stands out from the ordinary hints.
           _ProblemBox(
@@ -524,10 +573,22 @@ class _DesktopHome extends StatelessWidget {
                 ? l.noNetwork
                 : failure != null
                 ? failure.text
+                : status.connectFailure == Failure.warp
+                ? l.failWarpGaveUp
                 : failureCodeText(l, status.connectFailure),
-            color: p.error,
-            icon: Icons.error_outline_rounded,
+            // WARP still looking for a way through is a wait, not an error.
+            color: warpWait ? warpOrange : p.error,
+            icon: warpWait
+                ? Icons.hourglass_top_rounded
+                : Icons.error_outline_rounded,
             tooltip: noNetwork ? '' : failure?.detail ?? '',
+            onTap: noNetwork
+                ? null
+                : aboutWarp
+                ? onOpenWarp
+                : aboutAccounts
+                ? onOpenAccounts
+                : null,
           )
         else
           // A start failure's hint is general; the core's reason is on
@@ -654,6 +715,7 @@ class _DesktopHome extends StatelessWidget {
         const SizedBox(height: 24),
         _UpdateNotice(core: core, settings: settings, palette: p),
         _UdpNotice(status: status, settings: settings, palette: p),
+        _UpstreamLoopNotice(status: status, palette: p),
         _Notices(notices: homeNotices(status.notices)),
         _LowQuotaNotice(
           core: core,
@@ -1100,6 +1162,7 @@ class _PhoneHome extends StatelessWidget {
     this.onOpenConnection,
     this.onOpenUpstreamProxy,
     this.onOpenAbout,
+    this.onOpenWarp,
   });
 
   final CoreController core;
@@ -1114,6 +1177,7 @@ class _PhoneHome extends StatelessWidget {
   final VoidCallback? onOpenConnection;
   final VoidCallback? onOpenUpstreamProxy;
   final VoidCallback? onOpenAbout;
+  final VoidCallback? onOpenWarp;
 
   Future<void> _toggle(bool on) async {
     await core.setOn(!on);
@@ -1125,14 +1189,7 @@ class _PhoneHome extends StatelessWidget {
       MaterialPageRoute<void>(
         builder: (_) => const BypassAppsPage(),
       ),
-    ).then((_) async {
-      try {
-        final r = await AndroidCore.appRouting();
-        AndroidCore.appRoutingMode.value =
-            (r.onlyChosen || r.bypass.isNotEmpty) ? 'selected' : 'all';
-        AndroidCore.selectedAppsCount.value = r.chosenCount;
-      } catch (_) {}
-    });
+    );
   }
 
   Future<void> _openPortSettings(
@@ -1238,6 +1295,18 @@ class _PhoneHome extends StatelessWidget {
     final failure = failing ? failureText(l, proxy, test) : null;
     // The last connect was given up: why, until the next one.
     final gaveUp = !on && status.connectFailure.isNotEmpty;
+    // WARP still looking is a wait; a connect through it that was given
+    // up is said as such.
+    final warpWait = !noNetwork && failure?.code == Failure.warp;
+    final warpBusy = on && !noNetwork && status.warpSearching;
+    // A failure WARP's settings may help with.
+    final aboutWarp =
+        warpWait ||
+        (failure == null && status.connectFailure == Failure.warp);
+    // A failure of the accounts': their page says what to do.
+    final aboutAccounts = _accountFailures.contains(
+      failure?.code ?? status.connectFailure,
+    );
     final connected =
         on && running && (status.computerUsesVpn || !canSwitch) && !confirming;
     final ip = !showIp
@@ -1408,7 +1477,7 @@ class _PhoneHome extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _HomeDelay(core: core, palette: p),
+                    _HomeDelay(core: core, palette: p, onOpenWarp: onOpenWarp),
                     if (status.traffic case final traffic?)
                       _LiveTrafficPill(traffic: traffic, palette: p),
                     if (ip.isNotEmpty)
@@ -1429,6 +1498,18 @@ class _PhoneHome extends StatelessWidget {
                       ),
                   ],
                 )
+              else if (warpBusy)
+                // WARP coming up, or looking for a new tunnel: a wait, said
+                // before any test fails.
+                problem(
+                  _ProblemBox(
+                    text: l.failWarp,
+                    color: warpOrange,
+                    icon: Icons.hourglass_top_rounded,
+                    tooltip: '',
+                    onTap: onOpenWarp,
+                  ),
+                )
               else if (failing || noNetwork || gaveUp)
                 // Not connecting stands out from the ordinary hints.
                 problem(
@@ -1437,10 +1518,22 @@ class _PhoneHome extends StatelessWidget {
                         ? l.noNetwork
                         : failure != null
                         ? failure.text
+                        : status.connectFailure == Failure.warp
+                        ? l.failWarpGaveUp
                         : failureCodeText(l, status.connectFailure),
-                    color: p.error,
-                    icon: Icons.error_outline_rounded,
+                    // WARP still looking for a way through is a wait, not an error.
+                    color: warpWait ? warpOrange : p.error,
+                    icon: warpWait
+                        ? Icons.hourglass_top_rounded
+                        : Icons.error_outline_rounded,
                     tooltip: noNetwork ? '' : failure?.detail ?? '',
+                    onTap: noNetwork
+                        ? null
+                        : aboutWarp
+                        ? onOpenWarp
+                        : aboutAccounts
+                        ? onOpenAccounts
+                        : null,
                   ),
                 )
               else
@@ -1549,7 +1642,11 @@ class _PhoneHome extends StatelessWidget {
                   builder: (context, _) {
                     final mode = AndroidCore.mode.value;
                     final routing = AndroidCore.appRoutingMode.value;
-                    final selected = mode == 'proxy' ? 'proxy' : routing;
+                    final selected = mode == 'proxy'
+                        ? 'proxy'
+                        : routing == 'all'
+                        ? 'all'
+                        : 'selected';
                     final port = portOf(proxy?.listen ?? '') ??
                         portOf(status.state.address) ??
                         10810;
@@ -1576,15 +1673,21 @@ class _PhoneHome extends StatelessWidget {
                                           () => AndroidCore.setMode('vpn'),
                                         );
                                       }
-                                      await AndroidCore.setRoutingEnabled(true);
-                                      AndroidCore.appRoutingMode.value =
-                                          'selected';
-                                      try {
-                                        final r =
-                                            await AndroidCore.appRouting();
-                                        AndroidCore.selectedAppsCount.value =
-                                            r.chosenCount;
-                                      } catch (_) {}
+                                      if (!context.mounted) return;
+                                      await runShowingErrors(
+                                        context,
+                                        () async {
+                                          await AndroidCore.setRoutingEnabled(
+                                            true,
+                                          );
+                                          final r =
+                                              await AndroidCore.appRouting();
+                                          AndroidCore.appRoutingMode.value = r
+                                              .homeMode(enabled: true);
+                                          AndroidCore.selectedAppsCount.value =
+                                              r.chosenCount;
+                                        },
+                                      );
                                     } else if (newMode == 'all') {
                                       if (AndroidCore.mode.value != 'vpn') {
                                         await runShowingErrors(
@@ -1601,6 +1704,8 @@ class _PhoneHome extends StatelessWidget {
                             onTapSelected: (modeValue) {
                               if (modeValue == 'proxy') {
                                 _openPortSettings(context, status);
+                              } else if (modeValue == 'selected') {
+                                _openBypassApps(context);
                               } else if (modeValue == 'all') {
                                 _openAllAppsSettings();
                               }
@@ -1672,7 +1777,7 @@ class _PhoneHome extends StatelessWidget {
                               ),
                             ),
                           )
-                        else if (selected == 'selected')
+                        else if (routing != 'all')
                           Center(
                             child: InkWell(
                               borderRadius: BorderRadius.circular(20),
@@ -1697,20 +1802,29 @@ class _PhoneHome extends StatelessWidget {
                                       color: accent,
                                     ),
                                     const SizedBox(width: 6),
+                                    // What the list does, in words: so
+                                    // many apps through the VPN, or so
+                                    // many around it; a pen to change it.
                                     Text(
-                                      l.selectedAppsCount(
-                                        '${AndroidCore.selectedAppsCount.value}',
-                                      ),
+                                      routing == 'bypass'
+                                          ? l.bypassAppsCount(
+                                              AndroidCore
+                                                  .selectedAppsCount.value,
+                                            )
+                                          : l.selectedAppsCount(
+                                              AndroidCore
+                                                  .selectedAppsCount.value,
+                                            ),
                                       style:
                                           theme.textTheme.bodySmall?.copyWith(
                                         color: p.text,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
+                                    const SizedBox(width: 8),
                                     Icon(
-                                      Icons.chevron_left_rounded,
-                                      size: 16,
+                                      Icons.edit_rounded,
+                                      size: 13,
                                       color: p.muted,
                                     ),
                                   ],
@@ -1742,7 +1856,7 @@ class _PhoneHome extends StatelessWidget {
                     );
                   },
                 ),
-              ] else if (settings.showAppModeSwitch &&
+              ] else if (!Platform.isAndroid &&
                   (status.systemProxySupported || status.tunSupported)) ...[
                 Center(
                   child: _ModeSwitch(
@@ -1802,6 +1916,7 @@ class _PhoneHome extends StatelessWidget {
               SizedBox(height: short ? 12 : 20),
               _UpdateNotice(core: core, settings: settings, palette: p),
               _UdpNotice(status: status, settings: settings, palette: p),
+              _UpstreamLoopNotice(status: status, palette: p),
               _Notices(notices: homeNotices(status.notices)),
               _LowQuotaNotice(
                 core: core,
@@ -1980,10 +2095,17 @@ class _LiveTrafficPill extends StatelessWidget {
 
 /// The real delay under the state; a tap tests again.
 class _HomeDelay extends StatelessWidget {
-  const _HomeDelay({required this.core, required this.palette});
+  const _HomeDelay({
+    required this.core,
+    required this.palette,
+    this.onOpenWarp,
+  });
 
   final CoreController core;
   final _HomePalette palette;
+
+  /// Opens WARP's settings from the line that says WARP helped.
+  final VoidCallback? onOpenWarp;
 
   @override
   Widget build(BuildContext context) {
@@ -1996,9 +2118,12 @@ class _HomeDelay extends StatelessWidget {
     final (text, color) = switch (test) {
       null => (l.testConnection, palette.muted),
       final t when !t.ok => (l.testFailed, palette.error),
-      final t => (l.milliseconds(t.responseMs), delayColor(t.responseMs)),
+      final t => (
+        l.milliseconds(t.responseMs),
+        delayColor(t.responseMs, throughWarp: core.status?.warpActive ?? false),
+      ),
     };
-    return Tooltip(
+    final pill = Tooltip(
       message: '${l.realDelay} · ${l.testConnection}',
       child: Material(
         color: palette.card,
@@ -2033,6 +2158,39 @@ class _HomeDelay extends StatelessWidget {
           ),
         ),
       ),
+    );
+    final status = core.status;
+    // Mozilla through WARP: said under the delay, in WARP's orange. Through
+    // WARP alone the location card says it already.
+    final viaWarp = status != null && status.warpActive && !status.warpOnly;
+    if (!viaWarp) return pill;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        pill,
+        const SizedBox(height: 2),
+        InkWell(
+          onTap: onOpenWarp,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CloudflareLogo(height: 11),
+                const SizedBox(width: 6),
+                Text(
+                  l.warpHelped,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: warpOrange,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -2369,75 +2527,10 @@ class _ConnectingArc extends CustomPainter {
       old.color != color || old.still != still;
 }
 
-/// The contour lines, turning very slowly while the core connects.
-///
-/// Painting them is not cheap: seven closed paths of 120 segments, each
-/// point from three trigonometric calls, which is some 3,400 of them for
-/// one frame. Repainting that sixty times a second to make it move would
-/// cost far more than the whole switch.
-///
-/// So it is never repainted. The lines are drawn once into a
-/// [RepaintBoundary] layer, and [RotationTransition] turns that finished
-/// layer: the work per frame is one matrix on the GPU, with no Dart and no
-/// rasterizing. A turn takes twenty-odd seconds, so a connect shows well
-/// under one: enough to notice if you look, not enough to pull the eye off
-/// the travelling arc, which is what should carry it.
-class _DriftingContours extends StatefulWidget {
-  const _DriftingContours({
-    required this.drifting,
-    required this.color,
-    required this.alpha,
-  });
-
-  final bool drifting;
-  final Color color;
-  final double alpha;
-
-  @override
-  State<_DriftingContours> createState() => _DriftingContoursState();
-}
-
-class _DriftingContoursState extends State<_DriftingContours>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _drift = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 22),
-  );
-
-  @override
-  void dispose() {
-    _drift.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // Still with the system's animations off, and whenever the core is not
-    // connecting, so a settled app turns nothing.
-    final run = widget.drifting && !MediaQuery.of(context).disableAnimations;
-    if (run && !_drift.isAnimating) {
-      _drift.repeat();
-    } else if (!run && _drift.isAnimating) {
-      _drift.stop();
-    }
-    // The boundary is inside the rotation: the lines rasterize once and the
-    // transform reuses that layer. The other way round would repaint them.
-    return RotationTransition(
-      turns: _drift,
-      child: RepaintBoundary(
-        child: CustomPaint(
-          painter: _Contours(color: widget.color, alpha: widget.alpha),
-        ),
-      ),
-    );
-  }
-}
-
 /// How many times the contour lines have been painted. Drawing them costs
-/// some 3,400 trigonometric calls, so they must be rasterized once and then
-/// only transformed. A [RepaintBoundary] put on the wrong side of the
-/// rotation in [_DriftingContours] would still look right while making this
-/// climb on every frame, which is what the test watching it catches.
+/// some 3,400 trigonometric calls, so they are painted once, in a layer of
+/// their own, and the arc's frames must not paint them again: the test
+/// watching this catches a missing [RepaintBoundary].
 @visibleForTesting
 int debugContourPaints = 0;
 
@@ -2847,22 +2940,41 @@ class _UpdateNotice extends StatelessWidget {
       if (last != null &&
           !Updates.resultSeen.value &&
           release?.mandatory != true) {
+        // The system refused to change the app: another try fails the
+        // same way, so the notice says what to allow, with a download.
+        final denied = !last.ok && last.denied;
         return _UpdateBanner(
           palette: palette,
           icon: last.ok ? Icons.check_circle_rounded : Icons.history_rounded,
-          text: last.ok ? l.updateDone(last.to) : l.updateRolledBack(last.to),
+          text: last.ok
+              ? l.updateDone(last.to)
+              : !denied
+              ? l.updateRolledBack(last.to)
+              : defaultTargetPlatform == TargetPlatform.macOS
+              ? l.updateDeniedMac(last.to)
+              : l.updateDenied(last.to),
           tooltip: last.error,
           problem: !last.ok,
+          action: denied && release != null && release.url.isNotEmpty
+              ? (
+                  label: l.download,
+                  icon: Icons.download_rounded,
+                  onPressed: () => openDownload(context, release),
+                )
+              : null,
           onClose: () => Updates.resultSeen.value = true,
         );
       }
       if (release == null ||
-          (!release.mandatory && release.version == settings.dismissedUpdate)) {
+          settings.updateNoticeHidden(release.version, release.mandatory)) {
         return const SizedBox.shrink();
       }
       final VoidCallback? dismiss = release.mandatory
           ? null
-          : () => settings.update(dismissedUpdate: release.version);
+          : () => settings.update(
+              dismissedUpdate: release.version,
+              dismissedUpdateAt: DateTime.now(),
+            );
       if (update == null) {
         return _UpdateBanner(
           palette: palette,
@@ -2882,7 +2994,10 @@ class _UpdateNotice extends StatelessWidget {
         );
       }
       final mine = update.version == release.version;
-      if (mine && (update.downloading || update.installing)) {
+      // A download automatic updates started is not shown, nor why it
+      // failed: the notice says when it is ready (Updates.userAsked).
+      final asked = Updates.userAsked(release.version);
+      if (mine && (update.installing || update.downloading && asked)) {
         return _UpdateBanner(
           palette: palette,
           icon: Icons.downloading_rounded,
@@ -2895,7 +3010,7 @@ class _UpdateNotice extends StatelessWidget {
       }
       final failure =
           Updates.failure.value ??
-          (mine && update.failed ? update.error : null);
+          (mine && update.failed && asked ? update.error : null);
       if (failure != null) {
         return _UpdateBanner(
           palette: palette,
@@ -3222,6 +3337,57 @@ class _UdpNoticeState extends State<_UdpNotice> {
       );
     },
   );
+}
+
+/// In TUN mode, when the upstream proxy runs on this computer and its
+/// program could not be left out of the TUN (TunState.upstreamLoop): its
+/// connections loop back into the VPN. Shown as long as that lasts; on
+/// macOS, where no program can skip the TUN, it says to use the system
+/// proxy instead.
+class _UpstreamLoopNotice extends StatelessWidget {
+  const _UpstreamLoopNotice({required this.status, required this.palette});
+
+  final CoreStatus status;
+  final _HomePalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final tun = status.tun;
+    final address = status.tunMode && tun != null && tun.on
+        ? tun.upstreamLoop
+        : '';
+    if (address.isEmpty) return const SizedBox.shrink();
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final p = palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: StatusColors.busy.withValues(alpha: p.dark ? 0.16 : 0.12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: StatusColors.busy.withValues(alpha: 0.4)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: StatusColors.busy),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  tun!.programsSupported
+                      ? l.upstreamLoopBody(ltr(address))
+                      : l.upstreamLoopBodyMac(ltr(address)),
+                  style: theme.textTheme.bodyMedium?.copyWith(color: p.text),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// When the user connects and the active account is nearly used up with

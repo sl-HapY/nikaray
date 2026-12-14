@@ -25,7 +25,9 @@ class AppRouting {
     required this.only,
     required this.suggested,
     Set<String>? declined,
-  }) : declined = declined ?? {};
+    Set<String>? missing,
+  }) : declined = declined ?? {},
+       missing = missing ?? {};
 
   /// Proxy selected apps; otherwise bypass them.
   bool onlyChosen;
@@ -45,10 +47,15 @@ class AppRouting {
   /// themselves, only by the user or "Suggested apps".
   final Set<String> declined;
 
+  /// Chosen apps that are not on the phone (uninstalled since, or from an
+  /// older version that checked a region's whole list): kept, so a
+  /// reinstalled app is still chosen, but neither shown nor counted.
+  final Set<String> missing;
+
   Set<String> get _chosen => onlyChosen ? only : bypass;
 
-  /// The number of chosen apps.
-  int get chosenCount => _chosen.length;
+  /// The number of chosen apps on the phone, as the apps page shows them.
+  int get chosenCount => _chosen.where((p) => !missing.contains(p)).length;
 
   List<String> get chosenPackages => _chosen.toList()..sort();
 
@@ -82,6 +89,15 @@ class AppRouting {
     bypass.addAll(add);
     return add.length;
   }
+
+  /// The home page's routing mode for this choice, with per-app routing
+  /// [enabled] or not: 'selected' when only the chosen apps use the VPN,
+  /// 'bypass' when all but the chosen ones do, else 'all'.
+  String homeMode({required bool enabled}) => !enabled
+      ? 'all'
+      : onlyChosen
+      ? 'selected'
+      : 'bypass';
 
   /// A key that changes with the choice, to know whether to apply it.
   String get key => [
@@ -180,11 +196,37 @@ class AndroidCore {
   /// apps set up to use the local proxy). Read at start ([loadMode]).
   static final mode = ValueNotifier<String>('vpn');
 
-  /// The routing sub-mode on Android: 'all' (all apps) or 'selected' (bypass/only apps).
+  /// Which apps the VPN takes, for the home page (AppRouting.homeMode):
+  /// 'all', 'selected' (only the chosen ones), or 'bypass' (all but them).
   static final appRoutingMode = ValueNotifier<String>('all');
 
-  /// The count of selected apps in app routing.
+  /// How many apps are chosen in that mode.
   static final selectedAppsCount = ValueNotifier<int>(0);
+
+  /// Reads [appRoutingMode] and [selectedAppsCount] again.
+  static Future<void> loadRouting() async {
+    try {
+      final enabled = await routingEnabled();
+      final r = await appRouting();
+      appRoutingMode.value = r.homeMode(enabled: enabled);
+      selectedAppsCount.value = r.chosenCount;
+    } catch (_) {}
+  }
+
+  /// The home page's Selected apps: only the chosen apps use the VPN.
+  /// Returns how many there are.
+  static Future<int> onlySelectedApps() async {
+    final enabled = await routingEnabled();
+    final r = await appRouting();
+    if (!r.onlyChosen) {
+      r.onlyChosen = true;
+      await setAppRouting(r, apply: enabled);
+    }
+    if (!enabled) await setRoutingEnabled(true);
+    appRoutingMode.value = 'selected';
+    selectedAppsCount.value = r.chosenCount;
+    return r.chosenCount;
+  }
 
   /// Whether per-app routing is enabled (selected apps vs all apps).
   static Future<bool> routingEnabled() async =>
@@ -198,12 +240,7 @@ class AndroidCore {
     mode.value = await _channel.invokeMethod<String>('connectionMode') ?? 'vpn';
     showSpeed.value = await _channel.invokeMethod<bool>('showSpeed') ?? true;
     isTv = await _channel.invokeMethod<bool>('isTv') ?? false;
-    try {
-      final enabled = await routingEnabled();
-      final r = await appRouting();
-      appRoutingMode.value = enabled ? 'selected' : 'all';
-      selectedAppsCount.value = r.chosenCount;
-    } catch (_) {}
+    await loadRouting();
   }
 
   /// Whether this is a TV, worked with a remote: the home page then says
@@ -296,6 +333,7 @@ class AndroidCore {
       only: set('only'),
       suggested: set('region'),
       declined: set('declined'),
+      missing: set('missing'),
     );
   }
 

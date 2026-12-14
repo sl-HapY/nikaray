@@ -6,8 +6,11 @@ import 'core_api.dart';
 /// assets/flags; the core has the same ones.
 const bundledFlags = {
   'ar', 'at', 'au', 'be', 'bg', 'br', 'ca', 'cl', 'co', 'de', 'dk', //
-  'es', 'fi', 'fr', 'gb', 'gh', 'ie', 'it', 'jp', 'kr', 'mx', 'my', //
-  'nl', 'no', 'nz', 'pe', 'ph', 'pt', 'se', 'sg', 'th', 'us', 'za', //
+  'es', 'fi', 'fr', 'gb', 'gh', 'ie', 'ir', 'it', 'jp', 'kr', 'mx', //
+  'my', 'nl', 'no', 'nz', 'pe', 'ph', 'pt', 'se', 'sg', 'th', 'us', //
+  'za', //
+  // The languages' flags (languageFlags) that no location has.
+  'az', 'bd', 'cn', 'hu', 'id', 'ru', 'sa', 'tr', 'tw', 'vn', //
 };
 
 /// Flags the app does not carry (a location Mozilla added later), asked

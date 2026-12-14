@@ -71,10 +71,107 @@ class LocationList {
         for (final l in (j['locations'] as List<Object?>? ?? const []))
           Location.fromJson(_map(l)),
       ],
-      pingedAt = _time(j['pinged_at']);
+      pingedAt = _time(j['pinged_at']),
+      pingedThroughWarp = _bool(j['pinged_through_warp']);
 
   final List<Location> locations;
   final DateTime? pingedAt;
+
+  /// The last measurement went through WARP (it carried the connections,
+  /// or the network needed it).
+  final bool pingedThroughWarp;
+}
+
+/// One record of a streamed real-delay test (`POST /api/locations/ping`
+/// with `stream`): the locations about to be measured, one location's
+/// result, or the whole result last.
+class PingEvent {
+  PingEvent.fromJson(Map<String, Object?> j)
+    : type = _str(j['type']),
+      codes = [
+        for (final c in (j['codes'] as List<Object?>? ?? const [])) _str(c),
+      ],
+      location = j['location'] is Map<String, Object?>
+          ? Location.fromJson(_map(j['location']))
+          : null,
+      result = j['result'] is Map<String, Object?>
+          ? LocationList.fromJson(_map(j['result']))
+          : null,
+      error = _str(j['error']);
+
+  /// `start`, `location`, `result`, or `error`.
+  final String type;
+
+  /// For `start`: the codes measured, in the order they are taken.
+  final List<String> codes;
+  final Location? location;
+
+  final LocationList? result;
+  final String error;
+}
+
+/// What was sent (up) and received (down).
+class UsageBytes {
+  const UsageBytes(this.up, this.down);
+
+  UsageBytes.fromJson(Map<String, Object?> j)
+    : up = _int(j['up']),
+      down = _int(j['down']);
+
+  final int up;
+  final int down;
+
+  int get total => up + down;
+
+  UsageBytes operator +(UsageBytes o) => UsageBytes(up + o.up, down + o.down);
+}
+
+/// A use through the VPN and directly (the routing rules).
+class UsageCounts {
+  const UsageCounts(this.vpn, this.direct);
+
+  UsageCounts.fromJson(Map<String, Object?> j)
+    : vpn = UsageBytes.fromJson(_map(j['vpn'])),
+      direct = UsageBytes.fromJson(_map(j['direct']));
+
+  /// The sum of [all].
+  factory UsageCounts.sum(Iterable<UsageCounts> all) {
+    var vpn = const UsageBytes(0, 0), direct = const UsageBytes(0, 0);
+    for (final c in all) {
+      vpn += c.vpn;
+      direct += c.direct;
+    }
+    return UsageCounts(vpn, direct);
+  }
+
+  final UsageBytes vpn;
+  final UsageBytes direct;
+
+  /// Both together.
+  UsageBytes get all => vpn + direct;
+}
+
+/// One day's data use, in the computer's or phone's local time.
+class UsageDay {
+  UsageDay.fromJson(Map<String, Object?> j)
+    : date = DateTime.tryParse(_str(j['date'])),
+      counts = UsageCounts.fromJson(j);
+
+  /// The day (midnight, local); null when unreadable.
+  final DateTime? date;
+  final UsageCounts counts;
+}
+
+/// The data used (`GET /api/usage`): every day counted since the last
+/// reset, newest first.
+class DataUsage {
+  DataUsage.fromJson(Map<String, Object?> j)
+    : days = [
+        for (final d in (j['days'] as List<Object?>? ?? const []))
+          UsageDay.fromJson(_map(d)),
+      ];
+
+  final List<UsageDay> days;
 }
 
 /// A line of the core's log (`GET /api/logs`).
@@ -102,6 +199,10 @@ class RoutingInfo {
       active = _bool(j['active']),
       summary = _str(j['summary']),
       error = _str(j['error']),
+      missingTags = [
+        for (final t in (j['missing_tags'] as List<Object?>? ?? const []))
+          if (t is String) t,
+      ],
       updating = _bool(j['updating']),
       lastError = _str(j['last_error']),
       lists = [
@@ -112,6 +213,7 @@ class RoutingInfo {
             updatedAt: _time(_map(f)['updated_at']),
           ),
       ],
+      region = _str(j['region']),
       source = _str(j['source']),
       sources = [
         for (final s in (j['sources'] as List<Object?>? ?? const []))
@@ -120,14 +222,33 @@ class RoutingInfo {
             name: _str(_map(s)['name']),
             geositeUrl: _str(_map(s)['geosite_url']),
             geoipUrl: _str(_map(s)['geoip_url']),
+            missingRegions: [
+              for (final r
+                  in (_map(s)['missing_regions'] as List<Object?>? ?? const []))
+                if (r is String) r,
+            ],
           ),
       ];
 
   final bool enabled;
 
+  /// routing.region: the country whose sites go directly ("" for none).
+  final String region;
+
   /// The offered list set the lists come from; "" for lists set by hand.
   final String source;
-  final List<({String id, String name, String geositeUrl, String geoipUrl})>
+
+  /// The offered list sets; missingRegions are the countries whose rules
+  /// name a tag that set lacks.
+  final List<
+    ({
+      String id,
+      String name,
+      String geositeUrl,
+      String geoipUrl,
+      List<String> missingRegions,
+    })
+  >
   sources;
 
   /// The Direct rules the routing region adds by itself.
@@ -135,6 +256,9 @@ class RoutingInfo {
   final bool active;
   final String summary;
   final String error;
+
+  /// The rules left out because the lists have no such tag.
+  final List<String> missingTags;
   final bool updating;
   final String lastError;
   final List<({String name, int size, DateTime? updatedAt})> lists;
@@ -152,7 +276,7 @@ class DestinationTest {
 
   final String host;
 
-  /// direct, proxy, or block.
+  /// direct, proxy, warp, or block.
   final String route;
   final String rule;
   final String resolved;

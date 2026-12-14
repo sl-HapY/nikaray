@@ -5,6 +5,8 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_settings.dart';
+import '../update_manifest.dart';
+import 'portable_entry.dart';
 import '../core/core_controller.dart';
 import '../core/updates.dart';
 import '../core/core_process.dart';
@@ -66,6 +68,9 @@ class DesktopIntegration {
 
   (bool, bool)? _autostartApplied;
 
+  /// From the AppImage: its icon outside the mount, once copied there.
+  String? _appImageIcon;
+
   /// Auto-connect was asked for, or is not wanted, in this run.
   bool _autoConnectDone = false;
 
@@ -87,6 +92,22 @@ class DesktopIntegration {
     settings.addListener(_applyAutostart);
     _updateTray();
     _applyAutostart();
+    if (Platform.isLinux) {
+      // The applications menu's entry of a copy nothing installed, which
+      // gives the window its name and icon; for the AppImage also an icon
+      // that outlives the mount, for the autostart entry.
+      final image = appImageFile;
+      unawaited(
+        PortableEntry.here(image ?? Platform.resolvedExecutable).apply().then((
+          icon,
+        ) {
+          if (image == null) return;
+          _appImageIcon = icon;
+          _autostartApplied = null;
+          _applyAutostart();
+        }),
+      );
+    }
     // On Linux the Flutter engine takes the window's close before the
     // runner's own handler (DesktopBridge's closeRequested) and asks to
     // exit; without an answer the app ended at once, VPN and all. The
@@ -116,9 +137,15 @@ class DesktopIntegration {
     // --show is what opens the window; without it the app waits in the
     // tray, as an entry written by an older version does.
     final show = settings.autostartShowsWindow ? ' --show' : '';
+    // From the AppImage: the file, not the program inside its mount,
+    // which is gone once the app quits.
+    final image = appImageFile;
     _bridge.setAutostart(
       enabled: settings.autostart,
-      command: '"${Platform.resolvedExecutable}" --autostart$show',
+      command: image != null
+          ? '${PortableEntry.execArg(image)} --autostart$show'
+          : '"${Platform.resolvedExecutable}" --autostart$show',
+      icon: _appImageIcon,
     );
   }
 
@@ -170,13 +197,15 @@ class DesktopIntegration {
   }
 
   /// A newer version found while the window is in the tray (the home page
-  /// shows it otherwise): one notification per version, unless closed.
+  /// shows it otherwise): one notification per version, unless its notice
+  /// was closed; once that closing has run out, one more.
   void _notifyUpdate() {
     final release = Updates.available.value;
     if (release == null || !_hidden) return;
-    final notice = '${release.version}:${release.mandatory}';
+    final notice =
+        '${release.version}:${release.mandatory}:${settings.dismissedUpdateAt}';
     if (notice == _notifiedUpdate ||
-        (!release.mandatory && release.version == settings.dismissedUpdate)) {
+        settings.updateNoticeHidden(release.version, release.mandatory)) {
       return;
     }
     _notifiedUpdate = notice;

@@ -8,7 +8,9 @@ rounded square), and the tray icons:
   black background layer and the symbol as the foreground layer, 108 dp
   each, which the launcher crops to its own shape; and ic_launcher.png for
   older Android, the same tile, rounded. The status bar icon
-  (res/drawable/ic_stat_logo.xml) is the symbol in white, by hand. The
+  (res/drawable/ic_stat_logo.xml) is the symbol in white, by hand, and so
+  is the themed icon's monochrome layer (res/drawable/
+  ic_launcher_monochrome.xml, Android 13+), its paths on the 108 dp canvas. The
   Android TV banner (res/drawable-xhdpi/banner.png, 320 x 180 px): the
   symbol and the name in white on the night theme's navy.
 - macOS (macos/Runner/Assets.xcassets/AppIcon.appiconset): the black tile
@@ -56,11 +58,13 @@ WINDOWS_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 
 ADAPTIVE = '''<?xml version="1.0" encoding="utf-8"?>
 <!-- The launcher icon on Android 8+: the symbol over black;
-     the launcher crops both layers to its own shape. Made by
-     tool/app_icons.py. -->
+     the launcher crops both layers to its own shape. On Android 13+
+     with themed icons, the monochrome layer in the theme's colors.
+     Made by tool/app_icons.py. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@mipmap/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>
 '''
 

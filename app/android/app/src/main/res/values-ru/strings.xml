@@ -5,6 +5,7 @@
     <string name="notification_no_network">Нет подключения к интернету</string>
     <string name="notification_proxy">Только прокси · %1$s</string>
     <string name="notification_stop">Отключить</string>
+    <string name="notification_restart">Перезапустить</string>
     <!-- The home-screen widget: its name and description in the widget
          picker, and what its button does (for screen readers). -->
     <string name="widget_label">Быстрое подключение</string>

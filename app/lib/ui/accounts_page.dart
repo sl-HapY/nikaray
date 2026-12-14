@@ -299,6 +299,10 @@ class _SwitchThresholdDialogState extends State<_SwitchThresholdDialog> {
   }
 }
 
+/// The reason code of an account Mozilla refused (Guardian's 403): signing
+/// in again may help, else the account does not get the VPN.
+const _notEntitled = 'not_entitled';
+
 /// Why an account is out of the rotation, in the user's language; the
 /// core's English for a reason the app does not know; null for none.
 /// [threshold] is the account-switch setting, in percent.
@@ -313,7 +317,7 @@ String? accountReason(AppLocalizations l, Account a, double threshold) {
     'signin_failed' ||
     'signin_wait' ||
     'signin_retry' => l.reasonSignInRequired,
-    'not_entitled' => l.reasonNotEntitled,
+    _notEntitled => l.reasonNotEntitled,
     _ => null,
   };
   return known ?? (a.reason.isEmpty ? null : a.reason);
@@ -437,7 +441,7 @@ class _AccountCard extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                   )
-                : a.needsSignIn
+                : a.needsSignIn || a.reasonCode == _notEntitled
                 ? FilledButton.tonal(
                     onPressed: () => _signInAgain(context),
                     child: Text(l.signInAgain),
@@ -683,7 +687,12 @@ class _StatusPill extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final a = account;
     if (!a.enabled) return Pill(l.statusDisabled);
-    if (a.active) {
+    // Mozilla refused it: not "active", nor waiting for a date.
+    if (a.reasonCode == _notEntitled) {
+      return Pill(l.statusRefused, color: StatusColors.bad);
+    }
+    // Active only while it can be used; one that stopped working says why.
+    if (a.active && a.status == AccountStatus.ready) {
       return Pill(
         l.statusActive,
         color: StatusColors.good,

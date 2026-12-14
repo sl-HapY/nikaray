@@ -202,6 +202,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get statusNeedsSignIn => 'Oturum açılmalı';
 
   @override
+  String get statusRefused => 'Reddedildi';
+
+  @override
   String get statusReserved => 'Yedekte';
 
   @override
@@ -258,7 +261,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'Mozilla bu hesabı reddetti; daha sonra yeniden denenecek.';
+      'Mozilla bu hesabı kabul etmedi. Hesaba yeniden giriş yapın; yine reddedilirse Mozilla bu hesaba VPN vermiyor demektir (genellikle geçici e-postalı hesaplar), başka bir hesap ekleyin.';
 
   @override
   String get more => 'Daha fazla';
@@ -420,6 +423,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get signInNetwork =>
       'Mozilla\'ya ulaşılamadı. İnternetinizi kontrol edip yeniden deneyin.';
+
+  @override
+  String get signInDns =>
+      'DNS yanıt vermedi. Ayarlarda sistem DNS\'ini açın veya ayarları sıfırlayın.';
 
   @override
   String get coreConnecting => 'Çekirdeğe bağlanılıyor…';
@@ -701,6 +708,90 @@ class AppLocalizationsTr extends AppLocalizations {
   String get noAnswer => 'Yanıt yok';
 
   @override
+  String get noLocationAnswered =>
+      'Hiçbir sunucu yanıt vermedi; sunucular bu internette engelli. Uygulamanın onun üzerinden test etmesi için Ayarlar\'da WARP\'ı açın.';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'Hiçbir sunucu yanıt vermedi, WARP üzerinden bile. Başka bir internet deneyin.';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'Hiçbir sunucu yanıt vermedi. Başka bir internet deneyin.';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'Hiçbir sunucu yanıt vermedi. WARP hâlâ bir yol arıyor; biraz sonra yeniden test edin.';
+
+  @override
+  String get dataUsage => 'Veri kullanımı';
+
+  @override
+  String get usageToday => 'Bugün';
+
+  @override
+  String get usageYesterday => 'Dün';
+
+  @override
+  String get usageNone => 'Henüz kullanım yok.';
+
+  @override
+  String get usageDown => 'İndirme';
+
+  @override
+  String get usageUp => 'Yükleme';
+
+  @override
+  String get usageVpn => 'VPN trafiği';
+
+  @override
+  String get usageDirect => 'Doğrudan trafik';
+
+  @override
+  String get usageReset => 'Veri kullanımını sıfırla';
+
+  @override
+  String get usageResetTitle => 'Veri kullanımını sıfırla';
+
+  @override
+  String get usageResetBody =>
+      'Tüm günlerin kullanım istatistikleri silinecek ve bu geri alınamaz.';
+
+  @override
+  String get usageResetConfirm => 'Sıfırla';
+
+  @override
+  String get usageTotal => 'Toplam';
+
+  @override
+  String get usageAll => 'Tümü';
+
+  @override
+  String get usageWeek => 'Son 7 gün';
+
+  @override
+  String get usageMonth => 'Son 30 gün';
+
+  @override
+  String usagePage(int page, int pages) {
+    return 'Sayfa $page / $pages';
+  }
+
+  @override
+  String get usageNewer => 'Daha yeni günler';
+
+  @override
+  String get usageOlder => 'Daha eski günler';
+
+  @override
+  String delayProgress(int done, int total) {
+    return '$total konumdan $done tanesi test edildi';
+  }
+
+  @override
+  String get stopDelayTest => 'Durdur';
+
+  @override
   String testedAgo(String ago) {
     return '$ago test edildi';
   }
@@ -864,7 +955,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'Bu listedeki siteler ve adresler VPN olmadan, doğrudan kendi internetinizle açılır. Seçilen ülkenin kuralları zaten burada: satır ekleyebilir, değiştirebilir veya silebilirsiniz. Başka bir ülke seçmek bunları o ülkenin kurallarıyla değiştirir.';
+      'Bu listedeki siteler ve adresler VPN olmadan, doğrudan kendi internetinizle açılır.';
 
   @override
   String get restoreRegionRules => 'Ülke kurallarını geri yükle';
@@ -874,7 +965,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'Bu listedeki siteler ve adresler hiç açılmaz; ne doğrudan ne de VPN üzerinden: reklamlar veya asla açılmasını istemediğiniz siteler için.';
+      'Bu listedeki siteler ve adresler engellenir: örneğin reklamlar ya da hiç açılmasını istemediğiniz siteler.';
+
+  @override
+  String get proxyRules => 'Her zaman proxy üzerinden';
+
+  @override
+  String get proxyRulesHint =>
+      'Bu listedeki siteler ve adresler, Doğrudan veya Engelle listesinde de olsalar her zaman proxy üzerinden gider.';
 
   @override
   String get rulesTitle => 'Kurallar';
@@ -887,6 +985,22 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get routingLists => 'Geo dosyaları';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'Listelerde böyle bir etiket olmadığı için atlandı: $rules. Başka bir liste kaynağında olabilir.';
+  }
+
+  @override
+  String get listSourceNoIranTitle => 'Bu listeler İran için eksik';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return '$source İran sitelerinin listesini içermiyor, bu yüzden bu siteler VPN üzerinden gider. İran için $better daha iyi.';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'Yine de kullan';
 
   @override
   String get listSource => 'Liste kaynağı';
@@ -1001,7 +1115,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get upstreamProxyOn => 'Üst proxy açık';
 
   @override
-  String get upstreamProxyAddress => 'SOCKS5 proxy adresi';
+  String get upstreamProxyAddress => 'Proxy adresi';
 
   @override
   String get upstreamProxyPort => 'Port';
@@ -1073,7 +1187,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get showAppModeSwitch => 'Hızlı VPN modu değiştirme';
 
   @override
-  String get liveTraffic => 'Anlık trafik';
+  String get liveTraffic => 'Anlık hız';
 
   @override
   String get totalTraffic => 'Toplam trafik';
@@ -1181,6 +1295,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String updateRolledBack(String version) {
     return '$version sürümüne güncelleme tamamlanmadı, bu yüzden uygulama önceki sürüme döndü.';
+  }
+
+  @override
+  String updateDenied(String version) {
+    return 'Sistem uygulamanın dosyalarını değiştirmesine izin vermedi, bu yüzden $version sürümü kurulmadı. İndirip elle kurun.';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'macOS uygulamanın kendini $version sürümüne güncellemesine izin vermedi. System Settings › Privacy & Security › App Management bölümünde Arman VPN\'e izin verin veya yeni sürümü indirin.';
   }
 
   @override
@@ -1414,8 +1538,23 @@ class AppLocalizationsTr extends AppLocalizations {
   String get modeSelectedAppsHint => 'Yalnızca seçili uygulamalar';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'Seçili uygulamalar  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'VPN üzerinden $count uygulama',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uygulama doğrudan',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1669,13 +1808,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get programFiles => 'Programlar';
 
   @override
-  String get tunProgramAll => 'Tüm trafik';
+  String get tunProgramAll => 'Tüm trafik doğrudan';
 
   @override
   String get tunProgramAllHint => 'Programın tamamı doğrudan bağlanır.';
 
   @override
-  String get tunProgramUdp => 'Yalnızca UDP';
+  String get tunProgramUdp => 'Yalnızca UDP doğrudan';
 
   @override
   String get tunProgramUdpHint =>
@@ -1687,6 +1826,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return '$program programının UDP trafiği VPN\'den geçmez.';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'Üst proxy $address bu bilgisayarda, ancak programı bulunamadı. Onu “VPN\'i atlayan programlar” listesine ekleyin (Ayarlar, TUN), yoksa bağlantıları döngüyle VPN\'e geri döner.';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'Üst proxy $address bu bilgisayarda ve TUN modunda bağlantıları döngüyle VPN\'e geri döner. Sistem proxy modunu ya da başka bir cihazdaki proxy\'yi kullanın.';
   }
 
   @override
@@ -2060,4 +2209,200 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get xrayFreeEmpty => 'No free configs found in configs.json yet.';
+
+  @override
+  String get warp => 'WARP';
+
+  @override
+  String get warpHint =>
+      'Ağınız Mozilla\'yı engellediğinde bağlantı Cloudflare\'in WARP\'ı üzerinden geçer.';
+
+  @override
+  String get warpUnavailable => 'WARP bu sürümde yok.';
+
+  @override
+  String get warpServer => 'WARP sunucusu';
+
+  @override
+  String get warpSitesSee => 'Sitelerin gördüğü';
+
+  @override
+  String get warpLog => 'WARP günlüğü';
+
+  @override
+  String get warpHelped => 'WARP ile bağlandı';
+
+  @override
+  String get warpNetwork => 'Ağınız';
+
+  @override
+  String get warpTest => 'WARP\'ı test et';
+
+  @override
+  String get warpTesting => 'Test ediliyor…';
+
+  @override
+  String get warpTestFailed => 'Çalışmadı';
+
+  @override
+  String get connRouteWarp => 'WARP';
+
+  @override
+  String get warpExit => 'WARP\'ın kendi çıkışı';
+
+  @override
+  String get warpLogCopy => 'Günlüğü kopyala';
+
+  @override
+  String get warpLogClear => 'Günlüğü temizle';
+
+  @override
+  String get warpPath => 'Bağlantı yolu';
+
+  @override
+  String get warpOnlyWarnTitle => 'Yalnızca WARP kullanılsın mı?';
+
+  @override
+  String get warpOnlyWarn =>
+      'Mozilla kullanılmayacak ve tüm bağlantılar WARP üzerinden gidecek. Emin misiniz?';
+
+  @override
+  String get warpOnlyConfirm => 'Aç';
+
+  @override
+  String get warpAdvanced => 'WARP ayarları';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'chatgpt.com gibi bir alan adı girin';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid =>
+      '162.159.198.1:443 gibi bir IP ve port girin';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'Önerilen adlar';
+
+  @override
+  String get warpSniInUse => 'şu an kullanılıyor';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => '576 ile 1500 arasında bir sayı';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'Yalnızca HTTP/3 ile';
+
+  @override
+  String get warpServices => 'WARP üzerinden giden uygulamalar';
+
+  @override
+  String get warpServicesHint =>
+      'Burada seçtiğiniz veya eklediğiniz her şey Mozilla yerine WARP üzerinden gider. WARP bağlı değilse Mozilla üzerinden gider.';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => 'Diğer siteler';
+
+  @override
+  String get warpRulesHint => 'Alan adları veya IP\'ler, her satıra bir tane';
+
+  @override
+  String get warpOtherPorts => 'Mozilla\'nın desteklemediği portlar';
+
+  @override
+  String get warpOtherPortsHint =>
+      'Bu portlardaki TCP ve UDP trafiği WARP üzerinden gider.';
+
+  @override
+  String get failWarp => 'WARP bağlanmak için bir yol arıyor. Lütfen bekleyin.';
+
+  @override
+  String get upstreamProxyTest => 'Test et';
+
+  @override
+  String get upstreamProxyWorks => 'Proxy çalışıyor';
+
+  @override
+  String get upstreamProxyNoAnswer =>
+      'Bu proxy üzerinden yanıt gelmedi. Adresi, portu ve giriş bilgilerini kontrol edin.';
+
+  @override
+  String get warpMode => 'WARP modu';
+
+  @override
+  String get warpModeAuto => 'Otomatik';
+
+  @override
+  String get warpModeAutoHint =>
+      'Önce Mozilla\'ya doğrudan bağlanır, olmazsa WARP üzerinden.';
+
+  @override
+  String get warpModeAlways => 'Her zaman WARP üzerinden';
+
+  @override
+  String get warpModeAlwaysHint =>
+      'Mozilla\'ya bağlantı her zaman WARP üzerinden geçer.';
+
+  @override
+  String get warpModeOnly => 'Yalnızca WARP';
+
+  @override
+  String get warpModeOnlyHint =>
+      'Mozilla atlanır ve her şey WARP üzerinden gider.';
+
+  @override
+  String get warpModeOff => 'Kapalı';
+
+  @override
+  String get warpModeOffHint => 'WARP kullanılmaz.';
+
+  @override
+  String get failWarpGaveUp => 'WARP bağlanamadı. Tekrar deneyin.';
+
+  @override
+  String get resetSettings => 'Ayarları sıfırla';
+
+  @override
+  String get resetSettingsText =>
+      'Varsayılan ayarlara dönmek istediğinizden emin misiniz?';
+
+  @override
+  String get reset => 'Sıfırla';
+
+  @override
+  String get resetSettingsDone => 'Ayarlar sıfırlandı';
 }

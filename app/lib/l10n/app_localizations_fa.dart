@@ -202,6 +202,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get statusNeedsSignIn => 'نیاز به ورود';
 
   @override
+  String get statusRefused => 'رد شده';
+
+  @override
   String get statusReserved => 'رزرو';
 
   @override
@@ -239,7 +242,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get reasonSignInConfirm =>
-      'Mozilla می‌خواهد ورود تایید شود: «ورود دوباره» را بزنید (فقط کد لازم است).';
+      'موزیلا می‌خواهد ورود تایید شود: «ورود دوباره» را بزنید (فقط کد لازم است).';
 
   @override
   String reasonSignInFailed(String detail) {
@@ -258,7 +261,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'Mozilla این حساب را نپذیرفت؛ بعدا دوباره تلاش می‌شود.';
+      'موزیلا این حساب را قبول نکرد. یک بار دوباره وارد آن شوید؛ اگر باز قبول نشد، موزیلا به این حساب VPN نمی‌دهد (معمولا حساب‌هایی با ایمیل موقت) و باید حساب دیگری اضافه کنید.';
 
   @override
   String get more => 'بیشتر';
@@ -348,7 +351,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String stepEmailCode(String email) {
-    return 'Mozilla یک کد به $email فرستاد. آن را اینجا وارد کنید.';
+    return 'موزیلا یک کد به $email فرستاد. آن را اینجا وارد کنید.';
   }
 
   @override
@@ -356,7 +359,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String stepUnblockCode(String email) {
-    return 'Mozilla این ورود را غیرعادی می‌داند و یک کد رفع مسدودی به $email فرستاد. آن را اینجا وارد کنید.';
+    return 'موزیلا این ورود را غیرعادی می‌داند و یک کد رفع مسدودی به $email فرستاد. آن را اینجا وارد کنید.';
   }
 
   @override
@@ -364,7 +367,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String stepEmailLink(String email) {
-    return 'لینک تاییدی را که Mozilla به $email فرستاد باز کنید. ادامه کار خودکار است.';
+    return 'لینک تاییدی را که موزیلا به $email فرستاد باز کنید. ادامه کار خودکار است.';
   }
 
   @override
@@ -378,7 +381,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get signInNoAccountHint =>
-      'ایمیل را بررسی کنید، یا با همین ایمیل یک Firefox Account رایگان در سایت Mozilla بسازید، آن را از صندوق ایمیلتان تایید کنید و بعد اینجا اضافه‌اش کنید.';
+      'ایمیل را بررسی کنید، یا با همین ایمیل یک Firefox Account رایگان در سایت موزیلا بسازید، آن را از صندوق ایمیلتان تایید کنید و بعد اینجا اضافه‌اش کنید.';
 
   @override
   String get createAccountButton => 'ساخت Firefox Account';
@@ -399,11 +402,11 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get signInUnblockRejected =>
-      'کد رفع مسدودی پذیرفته نشد. کد آخرین ایمیل Mozilla را وارد کنید.';
+      'کد رفع مسدودی پذیرفته نشد. کد آخرین ایمیل موزیلا را وارد کنید.';
 
   @override
   String get signInWrongCode =>
-      'کد اشتباه است یا منقضی شده. کد آخرین ایمیل Mozilla را وارد کنید؛ با ارسال کد جدید، کد قبلی دیگر کار نمی‌کند.';
+      'کد اشتباه است یا منقضی شده. کد آخرین ایمیل موزیلا را وارد کنید؛ با ارسال کد جدید، کد قبلی دیگر کار نمی‌کند.';
 
   @override
   String get signInWrongTotp =>
@@ -418,7 +421,11 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get signInNetwork =>
-      'به Mozilla وصل نشد. اینترنت را بررسی کنید و دوباره امتحان کنید.';
+      'به موزیلا وصل نشد. اینترنت را بررسی کنید و دوباره امتحان کنید.';
+
+  @override
+  String get signInDns =>
+      'DNS جواب نداد. در تنظیمات، DNS سیستم را روشن کنید یا تنظیمات را به حالت پیش‌فرض برگردانید.';
 
   @override
   String get coreConnecting => 'در حال اتصال به هسته…';
@@ -659,7 +666,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String noticePort(String port) {
-    return 'پروکسی Mozilla به پورت $port وصل نمی‌شود. فقط پورت‌های 80، 443، 8080 و 8443 از VPN عبور می‌کنند.';
+    return 'پروکسی موزیلا به پورت $port وصل نمی‌شود. فقط پورت‌های 80، 443، 8080 و 8443 از VPN عبور می‌کنند.';
   }
 
   @override
@@ -680,10 +687,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get modeFastest => 'سریع‌ترین';
 
   @override
-  String get modeRecommendedHint => 'Mozilla مکان را برایتان انتخاب می‌کند.';
+  String get modeRecommendedHint => 'موزیلا لوکیشن را برایتان انتخاب می‌کند.';
 
   @override
-  String get modeFastestHint => 'مکانی با کمترین تاخیر در هر اتصال.';
+  String get modeFastestHint => 'لوکیشنی با کمترین تاخیر در هر اتصال.';
 
   @override
   String get testDelay => 'تست تاخیر واقعی';
@@ -698,6 +705,90 @@ class AppLocalizationsFa extends AppLocalizations {
   String get noAnswer => 'بی‌پاسخ';
 
   @override
+  String get noLocationAnswered =>
+      'هیچ سروری جواب نداد؛ سرورها روی این اینترنت فیلتر هستند. WARP را در تنظیمات روشن کنید تا برنامه از طریق آن تست کند.';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'هیچ سروری جواب نداد، حتی از طریق WARP. اینترنت دیگری را امتحان کنید.';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'هیچ سروری جواب نداد. اینترنت دیگری را امتحان کنید.';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'هیچ سروری جواب نداد. WARP هنوز در حال پیدا کردن راه است؛ کمی بعد دوباره تست کنید.';
+
+  @override
+  String get dataUsage => 'مصرف داده';
+
+  @override
+  String get usageToday => 'امروز';
+
+  @override
+  String get usageYesterday => 'دیروز';
+
+  @override
+  String get usageNone => 'هنوز مصرفی ثبت نشده است.';
+
+  @override
+  String get usageDown => 'دانلود';
+
+  @override
+  String get usageUp => 'آپلود';
+
+  @override
+  String get usageVpn => 'ترافیک VPN';
+
+  @override
+  String get usageDirect => 'ترافیک مستقیم';
+
+  @override
+  String get usageReset => 'ریست مصرف داده';
+
+  @override
+  String get usageResetTitle => 'ریست مصرف داده';
+
+  @override
+  String get usageResetBody =>
+      'آمار مصرف همه روزها پاک می‌شود و قابل برگشت نیست.';
+
+  @override
+  String get usageResetConfirm => 'ریست';
+
+  @override
+  String get usageTotal => 'مجموع';
+
+  @override
+  String get usageAll => 'همه';
+
+  @override
+  String get usageWeek => '۷ روز اخیر';
+
+  @override
+  String get usageMonth => '۳۰ روز اخیر';
+
+  @override
+  String usagePage(int page, int pages) {
+    return 'صفحه $page از $pages';
+  }
+
+  @override
+  String get usageNewer => 'روزهای جدیدتر';
+
+  @override
+  String get usageOlder => 'روزهای قدیمی‌تر';
+
+  @override
+  String delayProgress(int done, int total) {
+    return '$done از $total تست شد';
+  }
+
+  @override
+  String get stopDelayTest => 'توقف';
+
+  @override
   String testedAgo(String ago) {
     return 'تست‌شده $ago';
   }
@@ -709,7 +800,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get noServers =>
-      'هنوز سروری نیست. وقتی هسته به Mozilla وصل شود، سرورها نمایش داده می‌شوند.';
+      'هنوز سروری نیست. وقتی هسته به موزیلا وصل شود، سرورها نمایش داده می‌شوند.';
 
   @override
   String get levelAll => 'همه';
@@ -861,7 +952,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'سایت‌ها و آدرس‌های این فهرست بدون VPN و مستقیم با اینترنت خودتان باز می‌شوند. قوانین کشوری که انتخاب کرده‌اید از قبل اینجا هست: می‌توانید خطی اضافه، ویرایش یا حذف کنید. با انتخاب کشور دیگر، قوانین آن کشور جایگزین می‌شوند.';
+      'سایت‌ها و آدرس‌های این فهرست بدون VPN و مستقیم با اینترنت خودتان باز می‌شوند.';
 
   @override
   String get restoreRegionRules => 'بازگرداندن قوانین کشور';
@@ -871,7 +962,14 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'سایت‌ها و آدرس‌های این فهرست اصلا باز نمی‌شوند، نه مستقیم و نه از VPN: برای تبلیغات یا سایت‌هایی که نمی‌خواهید هیچ‌وقت باز شوند.';
+      'سایت‌ها و آدرس‌های این فهرست مسدود می‌شوند؛ مثلا تبلیغات یا سایت‌هایی که نمی‌خواهید هیچ‌وقت باز شوند.';
+
+  @override
+  String get proxyRules => 'همیشه از پروکسی';
+
+  @override
+  String get proxyRulesHint =>
+      'سایت‌ها و آدرس‌های این فهرست همیشه از پروکسی می‌روند، حتی اگر در فهرست مستقیم یا مسدود هم باشند.';
 
   @override
   String get rulesTitle => 'قوانین';
@@ -884,6 +982,22 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get routingLists => 'فایل‌های Geo';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'این قانون‌ها کنار گذاشته شدند، چون لیست‌ها چنین تگی ندارند: $rules. شاید منبع لیست دیگری آن را داشته باشد.';
+  }
+
+  @override
+  String get listSourceNoIranTitle => 'این لیست برای ایران کامل نیست';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return '$source لیست سایت‌های ایرانی را ندارد و این سایت‌ها از VPN رد می‌شوند. برای ایران، $better بهتر است.';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'استفاده کن';
 
   @override
   String get listSource => 'منبع فهرست‌ها';
@@ -926,7 +1040,7 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get portRefusedNote => 'پروکسی Mozilla به این پورت وصل نمی‌شود.';
+  String get portRefusedNote => 'پروکسی موزیلا به این پورت وصل نمی‌شود.';
 
   @override
   String get sectionAdvanced => 'پیشرفته';
@@ -994,7 +1108,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get upstreamProxyOn => 'پروکسی بالادستی روشن است';
 
   @override
-  String get upstreamProxyAddress => 'آدرس پروکسی SOCKS5';
+  String get upstreamProxyAddress => 'آدرس پروکسی';
 
   @override
   String get upstreamProxyPort => 'پورت';
@@ -1066,7 +1180,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get showAppModeSwitch => 'تغییر سریع حالت VPN';
 
   @override
-  String get liveTraffic => 'ترافیک لحظه‌ای';
+  String get liveTraffic => 'سرعت لحظه‌ای';
 
   @override
   String get totalTraffic => 'ترافیک کل';
@@ -1177,6 +1291,16 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
+  String updateDenied(String version) {
+    return 'سیستم اجازه نداد برنامه فایل‌هایش را عوض کند و نسخه $version نصب نشد. آن را دانلود کنید و دستی نصب کنید.';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'macOS اجازه نداد برنامه خودش را به نسخه $version به‌روز کند. در System Settings › Privacy & Security › App Management به Arman VPN اجازه دهید، یا نسخه جدید را دانلود کنید.';
+  }
+
+  @override
   String get repoNotSet => 'آدرس مخزن گیت‌هاب هنوز تنظیم نشده است.';
 
   @override
@@ -1230,7 +1354,7 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get recommendedLocation => 'مکان پیشنهادی';
+  String get recommendedLocation => 'لوکیشن پیشنهادی';
 
   @override
   String dataLeftOf(String limit) {
@@ -1238,7 +1362,7 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get homeLocation => 'مکان';
+  String get homeLocation => 'لوکیشن';
 
   @override
   String get connectedTo => 'متصل به';
@@ -1310,11 +1434,11 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get failUnreachable =>
-      'اتصال به سرورهای Mozilla برقرار نشد. اینترنت دیگری را امتحان کنید.';
+      'اتصال به سرورهای موزیلا برقرار نشد. اینترنت دیگری را امتحان کنید.';
 
   @override
   String get failUpstreamProxy =>
-      'اتصال به Mozilla از طریق پروکسی بالادستی برقرار نشد. روشن بودن پروکسی را بررسی کنید.';
+      'اتصال به موزیلا از طریق پروکسی بالادستی برقرار نشد. روشن بودن پروکسی را بررسی کنید.';
 
   @override
   String get failInsideVpn =>
@@ -1322,14 +1446,14 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get failRefused =>
-      'سرور Mozilla اتصال را رد کرد. چند دقیقه دیگر دوباره امتحان کنید.';
+      'سرور موزیلا اتصال را رد کرد. چند دقیقه دیگر دوباره امتحان کنید.';
 
   @override
   String get failLocationRefused =>
       'این کشور برای حساب شما باز نیست. کشور دیگری انتخاب کنید.';
 
   @override
-  String get useRecommendedLocation => 'استفاده از مکان پیشنهادی';
+  String get useRecommendedLocation => 'استفاده از لوکیشن پیشنهادی';
 
   @override
   String exitMismatch(String exit, String chosen) {
@@ -1345,14 +1469,14 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get failNotEntitled =>
-      'این حساب از طرف Mozilla اجازه VPN ندارد. حساب دیگری اضافه کنید.';
+      'این حساب از طرف موزیلا اجازه VPN ندارد. حساب دیگری اضافه کنید.';
 
   @override
-  String get failRegion => 'سرویس Mozilla در کشور شما ارائه نمی‌شود.';
+  String get failRegion => 'سرویس موزیلا در کشور شما ارائه نمی‌شود.';
 
   @override
   String get failServer =>
-      'سرویس Mozilla موقتا مشکل دارد. برنامه خودش دوباره تلاش می‌کند.';
+      'سرویس موزیلا موقتا مشکل دارد. برنامه خودش دوباره تلاش می‌کند.';
 
   @override
   String get failNoAccount => 'هیچ حسابی آماده نیست. صفحه حساب‌ها را باز کنید.';
@@ -1406,8 +1530,23 @@ class AppLocalizationsFa extends AppLocalizations {
   String get modeSelectedAppsHint => 'فقط برنامه‌های انتخاب‌شده';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'برنامه‌های انتخاب‌شده  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count برنامه از VPN',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count برنامه مستقیم',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1457,7 +1596,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get autoSection => 'خودکار';
 
   @override
-  String get locationsSection => 'مکان‌ها';
+  String get locationsSection => 'لوکیشن‌ها';
 
   @override
   String get dnsSummaryOk => 'DNS رمزنگاری‌شده کار می‌کند';
@@ -1653,13 +1792,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get programFiles => 'برنامه‌ها';
 
   @override
-  String get tunProgramAll => 'همه ترافیک';
+  String get tunProgramAll => 'کل ترافیک مستقیم';
 
   @override
   String get tunProgramAllHint => 'کل برنامه مستقیم وصل می‌شود.';
 
   @override
-  String get tunProgramUdp => 'فقط UDP';
+  String get tunProgramUdp => 'فقط UDP مستقیم';
 
   @override
   String get tunProgramUdpHint =>
@@ -1671,6 +1810,16 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return 'ترافیک UDP برنامه $program از VPN عبور نمی‌کند.';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'پروکسی بالادستی $address روی همین کامپیوتر است، ولی برنامه‌اش پیدا نشد. آن را به «برنامه‌های بدون VPN» (تنظیمات، TUN) اضافه کنید، وگرنه اتصال‌هایش دوباره به VPN برمی‌گردند.';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'پروکسی بالادستی $address روی همین کامپیوتر است و در حالت TUN اتصال‌هایش دوباره به VPN برمی‌گردند. از حالت پروکسی سیستم یا پروکسی روی دستگاه دیگری استفاده کنید.';
   }
 
   @override
@@ -2044,4 +2193,198 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get xrayFreeEmpty => 'هنوز موردی در فایل configs.json ثبت نشده است.';
+
+  @override
+  String get warp => 'WARP';
+
+  @override
+  String get warpHint =>
+      'وقتی موزیلا در اینترنت شما مسدود شده باشد، اتصال از طریق WARP کلودفلر برقرار می‌شود.';
+
+  @override
+  String get warpUnavailable => 'WARP در این نسخه نیست.';
+
+  @override
+  String get warpServer => 'سرور WARP';
+
+  @override
+  String get warpSitesSee => 'کشوری که سایت‌ها می‌بینند';
+
+  @override
+  String get warpLog => 'لاگ WARP';
+
+  @override
+  String get warpHelped => 'با کمک WARP وصل شد';
+
+  @override
+  String get warpNetwork => 'اینترنت شما';
+
+  @override
+  String get warpTest => 'تست WARP';
+
+  @override
+  String get warpTesting => 'در حال تست…';
+
+  @override
+  String get warpTestFailed => 'کار نکرد';
+
+  @override
+  String get connRouteWarp => 'WARP';
+
+  @override
+  String get warpExit => 'خروجی خود WARP';
+
+  @override
+  String get warpLogCopy => 'کپی لاگ';
+
+  @override
+  String get warpLogClear => 'پاک کردن لاگ';
+
+  @override
+  String get warpPath => 'مسیر اتصال';
+
+  @override
+  String get warpOnlyWarnTitle => 'فقط WARP روشن شود؟';
+
+  @override
+  String get warpOnlyWarn =>
+      'از موزیلا استفاده نمی‌شود و همه کانکشن‌ها از WARP می‌روند. مطمئن هستید؟';
+
+  @override
+  String get warpOnlyConfirm => 'روشن شود';
+
+  @override
+  String get warpAdvanced => 'تنظیمات WARP';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'یک دامنه مثل chatgpt.com وارد کنید';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid =>
+      'یک IP و پورت مثل 162.159.198.1:443 وارد کنید';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'نام‌های پیشنهادی';
+
+  @override
+  String get warpSniInUse => 'در حال استفاده';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => 'عددی از 576 تا 1500';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'فقط با HTTP/3';
+
+  @override
+  String get warpServices => 'برنامه‌هایی که از WARP می‌روند';
+
+  @override
+  String get warpServicesHint =>
+      'هر چه اینجا انتخاب یا اضافه کنید، به جای موزیلا از WARP می‌رود. اگر WARP وصل نباشد، از موزیلا می‌رود.';
+
+  @override
+  String get serviceTelegram => 'تلگرام';
+
+  @override
+  String get serviceInstagram => 'اینستاگرام';
+
+  @override
+  String get serviceWhatsapp => 'واتساپ';
+
+  @override
+  String get serviceYoutube => 'یوتیوب';
+
+  @override
+  String get warpRules => 'سایت‌های دیگر';
+
+  @override
+  String get warpRulesHint => 'دامنه یا IP، هر خط یکی';
+
+  @override
+  String get warpOtherPorts => 'پورت‌هایی که موزیلا پشتیبانی نمی‌کند';
+
+  @override
+  String get warpOtherPortsHint =>
+      'ترافیک TCP و UDP روی این پورت‌ها از WARP عبور می‌کند.';
+
+  @override
+  String get failWarp => 'WARP در حال پیدا کردن راه اتصال است. لطفا صبر کنید.';
+
+  @override
+  String get upstreamProxyTest => 'تست';
+
+  @override
+  String get upstreamProxyWorks => 'پروکسی کار می‌کند';
+
+  @override
+  String get upstreamProxyNoAnswer =>
+      'از این پروکسی جوابی نیامد. آدرس، پورت و نام کاربری و رمز را بررسی کنید.';
+
+  @override
+  String get warpMode => 'حالت WARP';
+
+  @override
+  String get warpModeAuto => 'خودکار';
+
+  @override
+  String get warpModeAutoHint =>
+      'اول مستقیم به موزیلا وصل می‌شود؛ اگر نشد، از WARP.';
+
+  @override
+  String get warpModeAlways => 'همیشه از WARP';
+
+  @override
+  String get warpModeAlwaysHint => 'اتصال به موزیلا همیشه از WARP می‌گذرد.';
+
+  @override
+  String get warpModeOnly => 'فقط WARP';
+
+  @override
+  String get warpModeOnlyHint => 'موزیلا کنار می‌رود و همه چیز از WARP می‌رود.';
+
+  @override
+  String get warpModeOff => 'خاموش';
+
+  @override
+  String get warpModeOffHint => 'از WARP استفاده نمی‌شود.';
+
+  @override
+  String get failWarpGaveUp => 'WARP وصل نشد. دوباره امتحان کنید.';
+
+  @override
+  String get resetSettings => 'تنظیم مجدد به حالت پیش‌فرض';
+
+  @override
+  String get resetSettingsText =>
+      'آیا مطمئن هستید که می‌خواهید به تنظیمات پیش‌فرض برگردید؟';
+
+  @override
+  String get reset => 'تنظیم مجدد';
+
+  @override
+  String get resetSettingsDone => 'تنظیمات به حالت پیش‌فرض برگشت';
 }

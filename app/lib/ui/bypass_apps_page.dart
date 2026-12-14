@@ -62,7 +62,14 @@ class _BypassAppsPageState extends State<BypassAppsPage> {
     });
   }
 
-  void _save() => AndroidCore.setAppRouting(_routing!, apply: false);
+  Future<void> _save() async {
+    final routing = _routing;
+    if (routing == null) return;
+    AndroidCore.appRoutingMode.value = routing.homeMode(enabled: true);
+    AndroidCore.selectedAppsCount.value = routing.chosenCount;
+    await AndroidCore.setAppRouting(routing, apply: false);
+    await AndroidCore.setRoutingEnabled(true);
+  }
 
   void _notify(String message) {
     ScaffoldMessenger.of(context)
@@ -154,17 +161,25 @@ class _BypassAppsPageState extends State<BypassAppsPage> {
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
         // Applied once: the VPN is set up again with the new choice.
-        if (didPop && routing != null && routing.key != _initial) {
-          AndroidCore.setAppRouting(routing, apply: true);
-          AndroidCore.setRoutingEnabled(true);
-          AndroidCore.appRoutingMode.value = 'selected';
+        if (didPop && routing != null) {
+          final changed = routing.key != _initial;
+          AndroidCore.appRoutingMode.value = routing.homeMode(enabled: true);
           AndroidCore.selectedAppsCount.value = routing.chosenCount;
+          Future<void>(() async {
+            await AndroidCore.setAppRouting(routing, apply: changed);
+            await AndroidCore.setRoutingEnabled(true);
+          });
         }
       },
       child: Scaffold(
         appBar: AppBar(
           title: Text(l.bypassApps),
           actions: [
+            IconButton(
+              tooltip: l.save,
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.check_rounded),
+            ),
             PopupMenuButton<void>(
               itemBuilder: (context) => [
                 checkMenuItem(

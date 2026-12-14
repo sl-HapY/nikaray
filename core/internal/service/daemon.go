@@ -23,8 +23,10 @@ import (
 	"github.com/armanlife/arman-vpn-client/core/internal/routing"
 	"github.com/armanlife/arman-vpn-client/core/internal/securefile"
 	"github.com/armanlife/arman-vpn-client/core/internal/serverlist"
+	"github.com/armanlife/arman-vpn-client/core/internal/sysinfo"
 	"github.com/armanlife/arman-vpn-client/core/internal/update"
 	"github.com/armanlife/arman-vpn-client/core/internal/version"
+	"github.com/armanlife/arman-vpn-client/core/internal/warp"
 	"github.com/armanlife/arman-vpn-client/core/internal/xray"
 )
 
@@ -98,12 +100,38 @@ type engineState struct {
 // stopped, waiting for an account, or restarting after a settings change.
 type Daemon struct {
 	paths DataPaths
+	// The last passed connection test logged (testPassRepeats), under mu.
+	testPassPlace string
+	testPassAt    time.Time
 	// notices outlives engine restarts, so the dashboard can still explain
 	// a refused request after the proxy restarted.
 	notices *proxy.Notices
 	// conns lists the proxy's connections for the dashboard's Connections
 	// (memory only); it too outlives engine restarts.
 	conns *proxy.Connections
+	// usage counts the data used each day; nil in tests that build a
+	// Daemon by hand.
+	usage *usageRecorder
+	// edgeScan lets one spare-edge scan run at a time (edges.go).
+	edgeScan edgeScan
+	// operatorCache is the operator of the network (warp.go).
+	operatorCache operatorCache
+	// warpKey is the operator the WARP engine was started for (warp.go).
+	warpKey atomic.Pointer[string]
+	// warpRestart lets one restart of WARP on a new network run at a time.
+	warpRestart sync.Mutex
+	// pathWatch watches the way to Mozilla (warp_watch.go).
+	pathWatch pathWatch
+	// directWatch is set while the direct way is checked under WARP, and
+	// directAgain names the network it answered on (warp_watch.go).
+	directWatch atomic.Bool
+	directAgain atomic.Pointer[string]
+	// warpIdle counts the proxy's turns on and off, so the WARP kept after
+	// one off (idleWarp) is stopped only if no turn came since.
+	warpIdle atomic.Uint64
+	// warpProvision registers WARP's identity ahead of time
+	// (warp_provision.go).
+	warpProvision warpProvision
 	// sessionKey signs the dashboard's session cookies.
 	sessionKey []byte
 	// autoTesting is set while an automatic connection test runs.
@@ -180,6 +208,8 @@ type Daemon struct {
 		// refusedUDP is the last program whose UDP the running TUN refused,
 		// and refusedUDPPath its executable.
 		refusedUDP, refusedUDPPath string
+		// upstreamProgram and upstreamLoop: NoteTunUpstream.
+		upstreamProgram, upstreamLoop string
 	}
 	// folderRequests counts requests to open the data folder; the tray
 	// opens it when the count in the status rises.
@@ -210,9 +240,13 @@ type Daemon struct {
 	locationsMu    sync.Mutex
 	exit           *proxy.ExitProbeResult
 	lastTest       *proxy.ConnectionTestResult
-	dashboard      *dashboardServer
-	pings          []proxy.LocationPing
-	pingedAt       time.Time
+	// lastPassAt is when the last passed test was recorded.
+	lastPassAt time.Time
+	dashboard  *dashboardServer
+	pings      []proxy.LocationPing
+	pingedAt   time.Time
+	// pingedViaWarp: the last latency measurement went through WARP.
+	pingedViaWarp bool
 
 	// ffVersion is the Firefox version the server list is evaluated for.
 	ffVersion   string
@@ -237,12 +271,15 @@ type Daemon struct {
 	pingPass *guardian.ProxyPassInfo
 	// pingSkip holds, by country code, until when a location that was slow
 	// or did not answer is left out of the measurements (slowPingSkip), on
-	// the network pingSkipNetwork; pingMu guards both.
+	// the way out pingSkipNetwork (the network, and whether through WARP);
+	// pingMu guards both.
 	pingSkip        map[string]time.Time
 	pingSkipNetwork string
 }
 
 func NewDaemon(paths DataPaths, forceVerbose bool) (*Daemon, error) {
+	// Writes cut short by a killed process leave their temporary files.
+	securefile.RemoveStale(paths.Dir)
 	cfg, err := LoadConfig(paths, forceVerbose)
 	if err != nil {
 		return nil, err
@@ -274,6 +311,7 @@ func NewDaemon(paths DataPaths, forceVerbose bool) (*Daemon, error) {
 		sessionKey:   sessionKey,
 		notices:      &proxy.Notices{},
 		conns:        &proxy.Connections{},
+		usage:        newUsageRecorder(paths.Usage),
 		routing:      routingState{wake: make(chan struct{}, 1)},
 		forceVerbose: forceVerbose,
 		store:        store,
@@ -289,6 +327,15 @@ func NewDaemon(paths DataPaths, forceVerbose bool) (*Daemon, error) {
 	}
 	d.signins = newSignInRegistry(d)
 	d.loadSavedLocations()
+	loadEdges(paths.Edges)
+	// A recommended server that does not answer makes this device look for
+	// spare addresses of its own, in the background.
+	proxy.OnSpareEdgesNeeded(d.spareEdgesNeeded)
+	// A failure of WARP's, or of the network's, is not a server's.
+	d.failover.SetBlame(d.blameServer)
+	// The gateway WARP works with is kept for the operator (warp.go).
+	warp.SetOnReady(d.warpReady)
+	warp.SetSNIFetch(fetchWarpSNI)
 	return d, nil
 }
 
@@ -308,6 +355,11 @@ func (d *Daemon) Run() error {
 	defer close(d.finished)
 	cfg := d.config()
 	logx.Info("service starting version=%s profile=%s data_dir=%s accounts=%d switch_threshold=%g%%", version.Current, evasion.Name(), d.paths.Dir, d.mgr.Len(), cfg.Accounts.SwitchThresholdPercent)
+	// Which system a report came from (Android's app logs the device).
+	if name := sysinfo.OS(); name != "" {
+		logx.Info("system os=%q arch=%s", name, runtime.GOARCH)
+	}
+	logx.Info("settings %s", settingsSummary(cfg))
 	token, err := newLocalToken()
 	if err != nil {
 		return err
@@ -348,6 +400,7 @@ func (d *Daemon) Run() error {
 	go d.runXraySubUpdates()
 	go d.watchXrayHealth()
 	go d.watchNetwork()
+	go d.recordUsage()
 	d.superviseEngine()
 	d.CloseTunListener()
 	d.signInProxy.close()
@@ -367,6 +420,12 @@ func (d *Daemon) Shutdown() {
 	case <-time.After(15 * time.Second):
 		logx.Warn("service shutdown timed out")
 	}
+	d.stopWarpProvision()
+	warp.Default.Stop()
+	// The phone's process hosts the next start too: with the engine gone,
+	// that one must not take WARP for carrying the connections (it then
+	// never started the engine, and sent them to its closed port).
+	warpActive.Store(false)
 }
 
 // superviseEngine keeps the proxy engine running: it starts the engine,
@@ -418,6 +477,7 @@ func (d *Daemon) superviseEngine() {
 			d.mu.Unlock()
 			close(engineStopped)
 			engine.stop()
+			d.noteEngineUsage(engine)
 			if stopping {
 				return
 			}
@@ -531,7 +591,24 @@ func (d *Daemon) setOn(on bool) {
 	d.mu.Unlock()
 	if changed {
 		logx.Info("proxy turned on=%t", on)
+		if on {
+			d.warpIdle.Add(1) // WARP kept since it was turned off is used again
+		} else {
+			d.wentOff()
+		}
 		d.RequestRestart()
+	}
+}
+
+// wentOff ends what lasts only while the proxy is on: the WARP engine is
+// left to idle, and WARP chosen for now ends.
+func (d *Daemon) wentOff() {
+	d.idleWarp()
+	if warpChosen.Swap(false) {
+		logx.Info("WARP chosen for now=false (turned off)")
+		if err := configureAPIRelay(d.config().Network); err != nil {
+			logx.Warn("network settings: %v", err)
+		}
 	}
 }
 
@@ -596,8 +673,30 @@ func (d *Daemon) networkChange(up bool) {
 	d.networkChangedAt = time.Now()
 	d.mu.Unlock()
 	logx.Info("network changed connected=%t", up)
+	netstate.SetLabel("") // another network: its operator is asked again
+	d.forgetOperator()
+	if !up {
+		warp.NoteNetworkLost()
+	}
+	if d.isOff() {
+		// WARP kept while the proxy is off (idleWarp) belonged to the
+		// network that is gone.
+		d.endIdleWarp(d.warpIdle.Load(), "the network changed while the proxy is off")
+	}
 	if !up {
 		return
+	}
+	// Another network: Mozilla's server's own address and the user's
+	// transport may work again.
+	proxy.ForgetEdgeFailures()
+	// Another network may let Mozilla through directly again; one that
+	// needed WARP before goes through it at the next connection. Through
+	// WARP alone, WARP starts again on the new network, with the gateways
+	// that worked on its operator.
+	only := warpOnly(d.config().Network)
+	always := warpAlways(d.config().Network)
+	if !only && !always {
+		dropWarp(d.config().Network)
 	}
 	engine := d.currentEngine()
 	if engine == nil {
@@ -609,6 +708,22 @@ func (d *Daemon) networkChange(up bool) {
 		go d.autoTest(engine, "network changed")
 		return
 	}
+	if only {
+		// The session through WARP stays; WARP itself starts again, and
+		// the test once it has a tunnel (warpReady) clears a failure the
+		// change left.
+		go d.restartWarp(change)
+		if engine.currentController() == nil {
+			engine.wakeAgainNow()
+		}
+		return
+	}
+	if always {
+		// Mozilla stays behind WARP: WARP starts again on the new network,
+		// and the session follows once it has a tunnel (below).
+		go d.restartWarp(change)
+	}
+	engine.resetTransport()
 	controller := engine.currentController()
 	if controller == nil {
 		// Asleep: the next connection connects on the new network, without
@@ -668,6 +783,7 @@ var networkSettleSteps = []time.Duration{0, time.Second, 2 * time.Second, 4 * ti
 func (d *Daemon) reconnectOnNewNetwork(engine *proxyEngine, controller *proxy.Controller, change uint64) {
 	controller.RetryNow()
 	var err error
+	failed := 0
 	for _, wait := range networkSettleSteps {
 		select {
 		case <-d.stop:
@@ -685,9 +801,22 @@ func (d *Daemon) reconnectOnNewNetwork(engine *proxyEngine, controller *proxy.Co
 		if errors.Is(err, proxy.ErrNoUsableSession) {
 			break
 		}
+		if failed++; failed >= newNetworkDirectTries && warpWanted(d.config().Network) && !warpAlways(d.config().Network) {
+			// The new network may not let Mozilla through directly: the
+			// session is made again as a new one is, through WARP when
+			// directly does not work.
+			logx.Warn("reconnecting to Mozilla directly on the new network failed %d times; connecting again, through WARP if directly does not work err=%s", failed, logx.Err(err))
+			d.changeWay(false)
+			return
+		}
 	}
 	logx.Warn("reconnecting to Mozilla after a network change failed err=%s", logx.Err(err))
 }
+
+// newNetworkDirectTries is how many direct reconnects on a new network fail
+// before the way is chosen anew (changeWay): the first may come before the
+// network routes anything.
+const newNetworkDirectTries = 2
 
 // ExitCountry is the country code the traffic leaves from: the selected
 // location's, or for the recommended location (which has no country of
@@ -817,6 +946,15 @@ func (d *Daemon) accountsChanged() error {
 	if err := d.mgr.Reload(enabled); err != nil {
 		return err
 	}
+	// With no account in use that works, the first one ready becomes the
+	// active one: a person who added an account sees it in use without
+	// choosing it.
+	acc, settled, err := d.mgr.SettleActive()
+	if err != nil {
+		logx.Warn("making an account the active one failed err=%s", logx.Err(err))
+	} else if settled {
+		logx.Info("account is now the active one account=%s id=%s", logx.Email(acc.Name()), acc.ID)
+	}
 	engine := d.currentEngine()
 	if engine == nil {
 		d.RequestRestart()
@@ -824,7 +962,7 @@ func (d *Daemon) accountsChanged() error {
 	}
 	// An account signed in again or added may wake what failed before.
 	engine.wakeAgainNow()
-	if _, ok := d.mgr.Active(); !ok {
+	if _, ok := d.mgr.Active(); settled || !ok {
 		go d.switchAccount(engine)
 	}
 	return nil
@@ -1087,6 +1225,9 @@ func (d *Daemon) updateSettings(next config.Config, newPassword *string) (settin
 		restartDashboard: !d.privateDashboard && next.Dashboard.Listen != prev.Dashboard.Listen,
 	}
 	logx.Info("settings saved restart_proxy=%v restart_dashboard=%v", change.restartEngine, change.restartDashboard)
+	if summary := settingsSummary(next); summary != settingsSummary(prev) {
+		logx.Info("settings %s", summary)
+	}
 	if routingChanged(next.Routing, prev.Routing) {
 		// Applied live: new connections take the new route.
 		d.applyRouting(next.Routing)

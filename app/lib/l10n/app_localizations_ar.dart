@@ -204,6 +204,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get statusNeedsSignIn => 'يلزم تسجيل الدخول';
 
   @override
+  String get statusRefused => 'مرفوض';
+
+  @override
   String get statusReserved => 'محجوز';
 
   @override
@@ -259,7 +262,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'رفضت Mozilla هذا الحساب؛ ستتم المحاولة لاحقًا.';
+      'رفضت موزيلا هذا الحساب. سجّل الدخول إليه مرة أخرى؛ وإن رُفض مجددًا فموزيلا لا تمنح هذا الحساب الـ VPN (غالبًا حساب ببريد مؤقت)، فأضف حسابًا آخر.';
 
   @override
   String get more => 'المزيد';
@@ -422,6 +425,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get signInNetwork =>
       'تعذّر الوصول إلى Mozilla. تحقق من الإنترنت وأعد المحاولة.';
+
+  @override
+  String get signInDns =>
+      'لم يستجب DNS. شغّل DNS النظام في الإعدادات، أو أعد ضبط الإعدادات.';
 
   @override
   String get coreConnecting => 'جارٍ الاتصال بالنواة…';
@@ -702,6 +709,90 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noAnswer => 'لا استجابة';
 
   @override
+  String get noLocationAnswered =>
+      'لم يستجب أي خادم؛ الخوادم محجوبة على هذا الإنترنت. فعّل WARP في الإعدادات ليختبر التطبيق عبره.';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'لم يستجب أي خادم، حتى عبر WARP. جرّب اتصالًا آخر بالإنترنت.';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'لم يستجب أي خادم. جرّب اتصالًا آخر بالإنترنت.';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'لم يستجب أي خادم. ما زال WARP يبحث عن طريق؛ أعد الاختبار بعد قليل.';
+
+  @override
+  String get dataUsage => 'استهلاك البيانات';
+
+  @override
+  String get usageToday => 'اليوم';
+
+  @override
+  String get usageYesterday => 'أمس';
+
+  @override
+  String get usageNone => 'لم يُستهلك شيء بعد.';
+
+  @override
+  String get usageDown => 'تنزيل';
+
+  @override
+  String get usageUp => 'رفع';
+
+  @override
+  String get usageVpn => 'حركة VPN';
+
+  @override
+  String get usageDirect => 'الحركة المباشرة';
+
+  @override
+  String get usageReset => 'تصفير استهلاك البيانات';
+
+  @override
+  String get usageResetTitle => 'تصفير استهلاك البيانات';
+
+  @override
+  String get usageResetBody =>
+      'سيتم حذف إحصاءات الاستهلاك لكل الأيام، ولا يمكن التراجع عن ذلك.';
+
+  @override
+  String get usageResetConfirm => 'تصفير';
+
+  @override
+  String get usageTotal => 'المجموع';
+
+  @override
+  String get usageAll => 'الكل';
+
+  @override
+  String get usageWeek => 'آخر 7 أيام';
+
+  @override
+  String get usageMonth => 'آخر 30 يومًا';
+
+  @override
+  String usagePage(int page, int pages) {
+    return 'الصفحة $page من $pages';
+  }
+
+  @override
+  String get usageNewer => 'أيام أحدث';
+
+  @override
+  String get usageOlder => 'أيام أقدم';
+
+  @override
+  String delayProgress(int done, int total) {
+    return 'تم اختبار $done من $total';
+  }
+
+  @override
+  String get stopDelayTest => 'إيقاف';
+
+  @override
   String testedAgo(String ago) {
     return 'اختُبر $ago';
   }
@@ -865,7 +956,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'تُفتح المواقع والعناوين في هذه القائمة دون VPN، مباشرةً عبر اتصالك بالإنترنت. قواعد البلد الذي اخترته موجودة هنا مسبقًا: يمكنك إضافة أسطر أو تعديلها أو حذفها. اختيار بلد آخر يستبدلها بقواعده.';
+      'المواقع والعناوين في هذه القائمة تُفتح دون VPN، مباشرة عبر اتصالك بالإنترنت.';
 
   @override
   String get restoreRegionRules => 'استعادة قواعد البلد';
@@ -875,7 +966,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'لا تُفتح المواقع والعناوين في هذه القائمة إطلاقًا، لا مباشرةً ولا عبر VPN: للإعلانات أو للمواقع التي لا تريد الوصول إليها أبدًا.';
+      'المواقع والعناوين في هذه القائمة محظورة: الإعلانات مثلًا، أو مواقع لا تريد فتحها أبدًا.';
+
+  @override
+  String get proxyRules => 'دائمًا عبر الوكيل';
+
+  @override
+  String get proxyRulesHint =>
+      'المواقع والعناوين في هذه القائمة تمر دائمًا عبر الوكيل، حتى لو كانت في قائمة المباشر أو الحظر أيضًا.';
 
   @override
   String get rulesTitle => 'القواعد';
@@ -888,6 +986,22 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get routingLists => 'ملفات geo';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'استُبعدت لأن القوائم لا تحتوي هذا الوسم: $rules. قد يحتويه مصدر قوائم آخر.';
+  }
+
+  @override
+  String get listSourceNoIranTitle => 'هذه القوائم ناقصة لإيران';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return 'لا تحتوي $source على قائمة مواقع إيران، فتمر عبر VPN. لإيران، $better أفضل.';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'استخدمها';
 
   @override
   String get listSource => 'مصدر القوائم';
@@ -1000,7 +1114,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get upstreamProxyOn => 'بروكسي المنبع قيد التشغيل';
 
   @override
-  String get upstreamProxyAddress => 'عنوان بروكسي SOCKS5';
+  String get upstreamProxyAddress => 'عنوان البروكسي';
 
   @override
   String get upstreamProxyPort => 'المنفذ';
@@ -1079,7 +1193,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get showAppModeSwitch => 'تبديل سريع لوضع VPN';
 
   @override
-  String get liveTraffic => 'حركة البيانات الآن';
+  String get liveTraffic => 'السرعة الآن';
 
   @override
   String get totalTraffic => 'إجمالي البيانات';
@@ -1187,6 +1301,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String updateRolledBack(String version) {
     return 'لم يكتمل التحديث إلى الإصدار $version، فعاد التطبيق إلى الإصدار السابق.';
+  }
+
+  @override
+  String updateDenied(String version) {
+    return 'لم يسمح النظام للتطبيق باستبدال ملفاته، فلم يُثبَّت الإصدار $version. نزّله وثبّته يدويًا.';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'لم يسمح macOS للتطبيق بتحديث نفسه إلى الإصدار $version. اسمح لـ Arman VPN في System Settings › Privacy & Security › App Management، أو نزّل الإصدار الجديد.';
   }
 
   @override
@@ -1418,8 +1542,25 @@ class AppLocalizationsAr extends AppLocalizations {
   String get modeSelectedAppsHint => 'التطبيقات المحددة فقط';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'التطبيقات المحددة  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيقات عبر VPN',
+      one: 'تطبيق واحد عبر VPN',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيقات تتصل مباشرة',
+      one: 'تطبيق واحد يتصل مباشرة',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1675,13 +1816,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get programFiles => 'البرامج';
 
   @override
-  String get tunProgramAll => 'كل الحركة';
+  String get tunProgramAll => 'كل الحركة مباشرة';
 
   @override
   String get tunProgramAllHint => 'يتصل البرنامج كله مباشرةً.';
 
   @override
-  String get tunProgramUdp => 'حركة UDP فقط';
+  String get tunProgramUdp => 'UDP فقط مباشرة';
 
   @override
   String get tunProgramUdpHint =>
@@ -1693,6 +1834,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return 'حركة UDP للبرنامج $program لا تمر عبر VPN.';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'بروكسي المنبع $address على هذا الحاسوب، لكن لم يُعثر على برنامجه. أضفه إلى «برامج تتجاوز VPN» (الإعدادات، TUN)، وإلا عادت اتصالاته إلى VPN في حلقة.';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'بروكسي المنبع $address على هذا الحاسوب، وفي وضع TUN تعود اتصالاته إلى VPN في حلقة. استخدم وضع بروكسي النظام، أو بروكسي على جهاز آخر.';
   }
 
   @override
@@ -2066,4 +2217,197 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get xrayFreeEmpty => 'No free configs found in configs.json yet.';
+
+  @override
+  String get warp => 'WARP';
+
+  @override
+  String get warpHint =>
+      'عندما تحجب شبكتك Mozilla، يمر الاتصال عبر WARP من Cloudflare.';
+
+  @override
+  String get warpUnavailable => 'WARP غير مضمّن في هذا الإصدار.';
+
+  @override
+  String get warpServer => 'خادم WARP';
+
+  @override
+  String get warpSitesSee => 'ما تراه المواقع';
+
+  @override
+  String get warpLog => 'سجل WARP';
+
+  @override
+  String get warpHelped => 'متصل عبر WARP';
+
+  @override
+  String get warpNetwork => 'شبكتك';
+
+  @override
+  String get warpTest => 'اختبار WARP';
+
+  @override
+  String get warpTesting => 'جارٍ الاختبار…';
+
+  @override
+  String get warpTestFailed => 'لم ينجح';
+
+  @override
+  String get connRouteWarp => 'WARP';
+
+  @override
+  String get warpExit => 'مخرج WARP نفسه';
+
+  @override
+  String get warpLogCopy => 'نسخ السجل';
+
+  @override
+  String get warpLogClear => 'مسح السجل';
+
+  @override
+  String get warpPath => 'مسار الاتصال';
+
+  @override
+  String get warpOnlyWarnTitle => 'استخدام WARP فقط؟';
+
+  @override
+  String get warpOnlyWarn =>
+      'لن يُستخدم Mozilla، وستمر كل الاتصالات عبر WARP. هل أنت متأكد؟';
+
+  @override
+  String get warpOnlyConfirm => 'تشغيل';
+
+  @override
+  String get warpAdvanced => 'إعدادات WARP';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'أدخل نطاقًا مثل chatgpt.com';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid => 'أدخل IP ومنفذًا مثل 162.159.198.1:443';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'أسماء مقترحة';
+
+  @override
+  String get warpSniInUse => 'قيد الاستخدام';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => 'رقم من 576 إلى 1500';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'مع HTTP/3 فقط';
+
+  @override
+  String get warpServices => 'تطبيقات عبر WARP';
+
+  @override
+  String get warpServicesHint =>
+      'كل ما تختاره أو تضيفه هنا يمر عبر WARP بدلًا من Mozilla. وإذا لم يكن WARP متصلًا، يمر عبر Mozilla.';
+
+  @override
+  String get serviceTelegram => 'تيليجرام';
+
+  @override
+  String get serviceInstagram => 'إنستغرام';
+
+  @override
+  String get serviceWhatsapp => 'واتساب';
+
+  @override
+  String get serviceYoutube => 'يوتيوب';
+
+  @override
+  String get warpRules => 'مواقع أخرى';
+
+  @override
+  String get warpRulesHint => 'نطاقات أو عناوين IP، واحد في كل سطر';
+
+  @override
+  String get warpOtherPorts => 'منافذ لا يدعمها Mozilla';
+
+  @override
+  String get warpOtherPortsHint =>
+      'حركة TCP وUDP على هذه المنافذ تمر عبر WARP.';
+
+  @override
+  String get failWarp => 'يبحث WARP عن طريق للاتصال. يرجى الانتظار.';
+
+  @override
+  String get upstreamProxyTest => 'اختبار';
+
+  @override
+  String get upstreamProxyWorks => 'البروكسي يعمل';
+
+  @override
+  String get upstreamProxyNoAnswer =>
+      'لم يصل أي رد عبر هذا البروكسي. تحقق من العنوان والمنفذ وبيانات الدخول.';
+
+  @override
+  String get warpMode => 'وضع WARP';
+
+  @override
+  String get warpModeAuto => 'تلقائي';
+
+  @override
+  String get warpModeAutoHint =>
+      'يتصل بـ Mozilla مباشرة أولا، وعبر WARP إذا فشل ذلك.';
+
+  @override
+  String get warpModeAlways => 'دائما عبر WARP';
+
+  @override
+  String get warpModeAlwaysHint => 'يمر الاتصال بـ Mozilla دائما عبر WARP.';
+
+  @override
+  String get warpModeOnly => 'WARP فقط';
+
+  @override
+  String get warpModeOnlyHint => 'يتم تجاوز Mozilla ويمر كل شيء عبر WARP.';
+
+  @override
+  String get warpModeOff => 'متوقف';
+
+  @override
+  String get warpModeOffHint => 'لا يُستخدم WARP.';
+
+  @override
+  String get failWarpGaveUp => 'تعذّر اتصال WARP. حاول مرة أخرى.';
+
+  @override
+  String get resetSettings => 'إعادة ضبط الإعدادات';
+
+  @override
+  String get resetSettingsText =>
+      'هل أنت متأكد أنك تريد العودة إلى الإعدادات الافتراضية؟';
+
+  @override
+  String get reset => 'إعادة ضبط';
+
+  @override
+  String get resetSettingsDone => 'أُعيد ضبط الإعدادات';
 }

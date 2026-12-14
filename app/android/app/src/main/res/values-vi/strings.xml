@@ -5,6 +5,7 @@
     <string name="notification_no_network">Không có kết nối internet</string>
     <string name="notification_proxy">Chỉ proxy · %1$s</string>
     <string name="notification_stop">Ngắt kết nối</string>
+    <string name="notification_restart">Khởi động lại</string>
     <!-- The home-screen widget: its name and description in the widget
          picker, and what its button does (for screen readers). -->
     <string name="widget_label">Kết nối nhanh</string>

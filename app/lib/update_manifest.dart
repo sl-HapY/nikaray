@@ -37,6 +37,7 @@ class Release {
     this.checksumsUrl = '',
     this.signatureUrl = '',
     this.downloads = const {},
+    this.mirrors,
   });
 
   final String version;
@@ -45,6 +46,21 @@ class Release {
   final String checksumsUrl;
   final String signatureUrl;
   final Map<String, ReleaseDownload> downloads;
+
+  /// The manifest's download_mirrors: prefixes the core puts before a
+  /// GitHub URL when GitHub cannot be reached; null leaves the core's own.
+  final List<String>? mirrors;
+
+  /// This release with the manifest's [mirrors].
+  Release withMirrors(List<String>? mirrors) => Release(
+    version,
+    url,
+    mandatory: mandatory,
+    checksumsUrl: checksumsUrl,
+    signatureUrl: signatureUrl,
+    downloads: downloads,
+    mirrors: mirrors,
+  );
 
   Map<String, Object?> toJson() => {
     'version': version,
@@ -55,16 +71,27 @@ class Release {
       'signature_url': signatureUrl,
       'downloads': {for (final e in downloads.entries) e.key: e.value.toJson()},
     },
+    'mirrors': ?mirrors,
   };
 
   /// The desktop updater always unpacks an archive, including installed
   /// Windows copies; the manual Download button may offer its installer.
-  Map<String, Object?>? installSource({String? os, String? platformVersion}) {
+  /// [packaging] as archiveKey's.
+  Map<String, Object?>? installSource({
+    String? os,
+    String? platformVersion,
+    String? packaging,
+  }) {
     if (downloads.isEmpty) return null;
     final key = archiveKey(
       os ?? Platform.operatingSystem,
       platformVersion ?? Platform.version,
+      packaging: packaging,
     );
+    if (key.startsWith('deb-') || key.startsWith('rpm-')) {
+      // The package manager's to update: the notice offers the package.
+      throw const FormatException('A package manager updates this copy');
+    }
     final asset = downloads[key];
     if (asset == null) {
       throw const FormatException('No update archive for this system');
@@ -73,17 +100,79 @@ class Release {
       ...asset.toJson(),
       'checksums_url': checksumsUrl,
       'signature_url': signatureUrl,
+      'mirrors': ?mirrors,
     };
   }
 }
 
-String archiveKey(String os, String platformVersion) => switch (os) {
-  'windows' => 'archive-x64',
-  'macos' => 'archive',
-  'linux' => platformVersion.contains('arm64') ? 'arm64' : 'amd64',
-  'android' => 'universal',
-  _ => '',
-};
+/// The manifest's download mirrors: HTTPS prefixes ending with a slash;
+/// others are left out. Null without a list, so the core uses its own.
+List<String>? downloadMirrors(Object? value) {
+  if (value is! List) return null;
+  return List.unmodifiable([
+    for (final m in value)
+      if (m is String &&
+          validUpdateUrl(m) &&
+          m.startsWith('https://') &&
+          m.endsWith('/') &&
+          !m.contains('?'))
+        m,
+  ]);
+}
+
+/// The manifest's download key for [os]'s app. On Linux it names the
+/// processor, after the [packaging]'s prefix (`appimage-amd64`,
+/// `deb-arm64`); without one, this copy's ([linuxPackaging]), and '' for
+/// the tar.gz.
+String archiveKey(String os, String platformVersion, {String? packaging}) {
+  if (os != 'linux') {
+    return switch (os) {
+      'windows' => 'archive-x64',
+      'macos' => 'archive',
+      'android' => 'universal',
+      _ => '',
+    };
+  }
+  final kind = packaging ?? linuxPackaging ?? '';
+  final arch = platformVersion.contains('arm64') ? 'arm64' : 'amd64';
+  return kind.isEmpty ? arch : '$kind-$arch';
+}
+
+/// How this Linux copy came: 'appimage' when it runs from an AppImage,
+/// 'deb' or 'rpm' when that package installed it, null from the tar.gz.
+final String? linuxPackaging = Platform.isLinux
+    ? packagingOf(appImageFile, File(Platform.resolvedExecutable).parent.path)
+    : null;
+
+/// The packaging of a copy in [dir], [image] being the AppImage it runs
+/// from: a deb or rpm puts a `package` file beside the app that says which.
+String? packagingOf(String? image, String dir) {
+  if (image != null) return 'appimage';
+  try {
+    final kind = File('$dir/package').readAsStringSync().trim();
+    return kind == 'deb' || kind == 'rpm' ? kind : null;
+  } on FileSystemException {
+    return null;
+  }
+}
+
+/// The AppImage file this app runs from on Linux, else null.
+String? get appImageFile => Platform.isLinux
+    ? appImageOf(Platform.environment, Platform.resolvedExecutable)
+    : null;
+
+/// The AppImage file that the AppImage's runtime names in [env]
+/// (`APPIMAGE`), when the executable [exe] is inside the folder it mounted
+/// it at (`APPDIR`): a program started from elsewhere with them set is not
+/// running from it.
+String? appImageOf(Map<String, String> env, String exe) {
+  final image = env['APPIMAGE'], mount = env['APPDIR'];
+  if (image == null || mount == null) return null;
+  if (!image.startsWith('/') || !mount.startsWith('/')) return null;
+  return exe.startsWith(mount.endsWith('/') ? mount : '$mount/')
+      ? image
+      : null;
+}
 
 bool validUpdateVersion(Object? value) =>
     value is String && RegExp(r'^\d+\.\d+\.\d+$').hasMatch(value);
@@ -212,6 +301,7 @@ Release? releaseFromJson(Object? value) {
     checksumsUrl: downloads.isEmpty ? '' : value['checksums_url']! as String,
     signatureUrl: downloads.isEmpty ? '' : value['signature_url']! as String,
     downloads: Map.unmodifiable(downloads),
+    mirrors: downloadMirrors(value['mirrors']),
   );
 }
 

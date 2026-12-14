@@ -5,18 +5,19 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:arman_vpn/app_settings.dart';
 import 'package:arman_vpn/core/core_api.dart';
 import 'package:arman_vpn/core/remote_flags.dart';
 import 'package:arman_vpn/ui/widgets.dart';
 
-/// A core that has the flag of Iran only.
+/// A core that has the flag of Hong Kong only.
 class _FlagCore implements CoreApi {
   final asked = <String>[];
 
   @override
   Future<Uint8List?> flag(String code) async {
     asked.add(code);
-    return code == 'ir'
+    return code == 'hk'
         ? Uint8List.fromList(
             utf8.encode(
               '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3">'
@@ -31,6 +32,15 @@ class _FlagCore implements CoreApi {
 }
 
 void main() {
+  test('every language has a flag the app carries', () {
+    for (final code in AppSettings.supportedLanguages) {
+      final flag = languageFlags[code];
+      expect(flag, isNotNull, reason: code);
+      expect(bundledFlags, contains(flag), reason: code);
+      expect(File('assets/flags/$flag.svg').existsSync(), isTrue, reason: flag);
+    }
+  });
+
   test('the app carries exactly the flags it lists', () {
     final files = {
       for (final f in Directory('assets/flags').listSync())
@@ -47,7 +57,7 @@ void main() {
       home: Row(
         children: [
           CountryFlag(code: 'NL'),
-          CountryFlag(code: 'IR'),
+          CountryFlag(code: 'HK'),
           CountryFlag(code: 'ZZ'),
         ],
       ),
@@ -55,13 +65,13 @@ void main() {
     await tester.pumpWidget(flags());
     await tester.pumpAndSettle();
 
-    // Carried: not asked; Iran from the core; none for ZZ: its code.
-    expect(core.asked, ['ir', 'zz']);
+    // Carried: not asked; Hong Kong from the core; none for ZZ: its code.
+    expect(core.asked, ['hk', 'zz']);
     expect(find.byType(SvgPicture), findsNWidgets(2));
     expect(find.text('ZZ'), findsOneWidget);
 
     await tester.pumpWidget(flags());
     await tester.pumpAndSettle();
-    expect(core.asked, ['ir', 'zz'], reason: 'asked once per run');
+    expect(core.asked, ['hk', 'zz'], reason: 'asked once per run');
   });
 }

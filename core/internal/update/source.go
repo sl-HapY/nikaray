@@ -17,6 +17,45 @@ type Source struct {
 	URL          string `json:"url"`
 	ChecksumsURL string `json:"checksums_url"`
 	SignatureURL string `json:"signature_url"`
+	// Mirrors are prefixes that serve a GitHub URL put after them
+	// (https://gh-proxy.org/https://github.com/...), tried directly in turn
+	// when GitHub cannot be reached any way: on networks that filter it
+	// while Mozilla does not answer either. Nil is DefaultMirrors; empty is
+	// none. What a mirror serves is checked as GitHub's is: the release
+	// key's signature over the checksums and the version.
+	Mirrors []string `json:"mirrors,omitempty"`
+}
+
+// DefaultMirrors are the mirrors of a source that names none (an update
+// manifest without download_mirrors).
+var DefaultMirrors = []string{"https://gh-proxy.org/"}
+
+// mirrors are the source's mirrors, or the default ones.
+func (s Source) mirrors() []string {
+	if s.Mirrors == nil {
+		return DefaultMirrors
+	}
+	return s.Mirrors
+}
+
+// through is the source with its GitHub URLs fetched through mirror; ok is
+// false when it has none.
+func (s Source) through(mirror string) (out Source, ok bool) {
+	out = s
+	for _, raw := range []*string{&out.URL, &out.ChecksumsURL, &out.SignatureURL} {
+		if u, err := url.Parse(*raw); err == nil && u.Scheme == "https" && strings.EqualFold(u.Hostname(), "github.com") {
+			*raw, ok = mirror+*raw, true
+		}
+	}
+	return out, ok
+}
+
+// validMirror reports a mirror prefix: an HTTPS URL that ends with a slash,
+// with nothing that would mix the URL after it into its own parts.
+func validMirror(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil &&
+		u.RawQuery == "" && u.Fragment == "" && strings.HasSuffix(raw, "/")
 }
 
 const packageFile = "package.json"
@@ -24,7 +63,7 @@ const versionPrefix = "# Arman VPN version: "
 
 func (m *Manager) defaultSource(v string) Source {
 	base := m.baseURL + "v" + v + "/"
-	return Source{AssetName(v), base + AssetName(v), base + SumsFile, base + SigFile}
+	return Source{File: PackageFile(), URL: base + PackageFile(), ChecksumsURL: base + SumsFile, SignatureURL: base + SigFile}
 }
 
 func (s Source) validate() error {
@@ -42,6 +81,11 @@ func (s Source) validate() error {
 			return fmt.Errorf("update URLs must use HTTPS")
 		}
 	}
+	for _, mirror := range s.Mirrors {
+		if !validMirror(mirror) {
+			return fmt.Errorf("invalid update mirror %q", mirror)
+		}
+	}
 	return nil
 }
 
@@ -51,11 +95,13 @@ func validPackageName(name string) error {
 		return fmt.Errorf("invalid update file name")
 	}
 	ending := ".tar.gz"
-	if strings.HasSuffix(AssetName("1.0.0"), ".zip") {
-		ending = ".zip"
+	for _, e := range []string{".zip", ".AppImage"} {
+		if strings.HasSuffix(PackageFile(), e) {
+			ending = e
+		}
 	}
 	if !strings.HasSuffix(name, ending) {
-		return fmt.Errorf("the update package must be a %s archive", ending)
+		return fmt.Errorf("the update package must be a %s file", ending)
 	}
 	return nil
 }

@@ -315,3 +315,17 @@ rules:
 		_ = inst.Close()
 	}
 }
+
+func TestParseSSHURI(t *testing.T) {
+	p, err := ParseURI("ssh://alice:secret@example.com:2222#MySSH")
+	if err != nil {
+		t.Fatalf("ParseURI(ssh) failed: %v", err)
+	}
+	if p.Protocol != "ssh" || p.Address != "example.com" || p.Port != 2222 || p.Username != "alice" || p.Password != "secret" || p.Name != "MySSH" {
+		t.Fatalf("unexpected ssh profile: %+v", p)
+	}
+	uri := p.ToURI()
+	if uri != "ssh://alice:secret@example.com:2222#MySSH" {
+		t.Fatalf("p.ToURI() = %q", uri)
+	}
+}

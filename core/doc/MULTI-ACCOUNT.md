@@ -49,7 +49,7 @@ Files are written atomically with owner-only permissions on POSIX systems. On Wi
 | `proxy.username`, `proxy.password` | empty | When set (both), SOCKS5 clients must log in with them (RFC 1929); set them whenever the proxy listens on the network |
 | `proxy.country` | empty | Country code or name; empty is Auto (recommended, the `REC` location); `fastest` is Auto (fastest), the lowest real delay at each start |
 | `proxy.server` | empty | Exact upstream `host:port`; mutually exclusive with `country` |
-| `proxy.transport` | `h2` | `h2` (HTTP/2 over TCP), `h3` (HTTP/3 over QUIC), or `h1` (HTTP/1.1 over TLS: a TLS connection to Mozilla per tunnel carrying one CONNECT, with one spare kept ready; for networks that slow or cut long connections; UDP keeps its own HTTP/2 connection) |
+| `proxy.transport` | `h2` | `h2` (HTTP/2 over TCP), `h3` (HTTP/3 over QUIC), or `h1` (HTTP/1.1 over TLS: a TLS connection to Mozilla per tunnel carrying one CONNECT, with one spare kept ready; for networks that slow or cut long connections; UDP keeps its own HTTP/2 connection). It is the transport tried first: when it does not connect, or keeps failing, the others are used instead (SESSIONS.md, Transport fallback); the setting stays |
 | `proxy.ip_version` | `auto` | The IP version of the connections to Mozilla's servers alone (the sign-in, the DNS, and the API keep their own): `auto` tries IPv4 first and IPv6 when IPv4 does not connect (IPv6 addresses are looked up only then); `dual` both at once, interleaved, the first to connect taken; `ipv6_first` IPv6 first, then IPv4; `ipv4` and `ipv6` keep to one. A step that another follows gets half the time left. Through `network.upstream_proxy` the proxy picks |
 | `proxy.upstream_connections` | `1` | Upstream sessions; client-IP affinity above 1 |
 | `proxy.max_connections` | `256` | Concurrent SOCKS clients; `0` disables the limit |
@@ -65,8 +65,21 @@ Files are written atomically with owner-only permissions on POSIX systems. On Wi
 | `network.api_relay_enabled` | `true` | Enables only the personal relay; off preserves its address and does not disable shared relays |
 | `network.shared_relay_enabled` | `true` | Shared Guardian relay recovery after HTTP 451, independent of the personal switch. An enabled personal relay takes priority; a disabled saved personal address does not block shared recovery |
 | `network.api_relay_ech` | `on` | Encrypted Client Hello to the relay, so the network does not see its name: `on` (or empty: with ECH when the relay's name has a key, otherwise without), `require` (no request without ECH), or `off`. A relay on Cloudflare takes it; see [OPERATOR.md](OPERATOR.md#hiding-the-relays-name-ech) |
+| `network.warp_enabled` | `true` | WARP when Mozilla does not answer directly ([OPERATOR.md](OPERATOR.md#warp-cloudflare)); needs the engine beside the core and no upstream proxy on |
+| `network.warp_always` | `false` | With `warp_enabled`: Mozilla through WARP from the start, never directly |
+| `network.warp_only` | `false` | WARP alone, without Mozilla: sites see the user's own country, UDP goes through WARP too |
+| `network.warp_sni` | empty | The server name the WARP engine's TLS handshake sends, in every way (a host name, such as `chatgpt.com`); empty: each way's own |
+| `network.warp_ip` | empty | The gateway addresses the WARP engine's search tries: `v4`, `v6`, or `both`; empty: the engine's own (IPv4) |
+| `network.warp_endpoint` | empty | A WARP gateway to use without a search (`IP:port`, `[IPv6]:port`); empty: search |
+| `network.warp_scan` | empty | How the WARP engine's search picks a gateway: `balanced`, `thorough`, `verified`, `ironclad`; empty: `turbo`, the first that answers |
+| `network.warp_mtu` | `0` | The WARP tunnel's inner MTU, 576-1500; 0: 1280 |
+| `network.warp_transport` | empty | MASQUE's transport: empty, HTTP/2; `h3`, HTTP/3 over QUIC |
+| `network.warp_noize` | empty | The noise before a QUIC handshake (HTTP/3 only): `off`, `light`, `firewall`, `balanced`, `gfw`, `aggressive`; empty: `firewall` |
+| `network.warp_fingerprint` | empty | The WARP engine's TLS fingerprint: `chrome`, Chrome's whole; `firefox`, near Firefox's; empty: the engine's own |
+| `network.warp_way` | empty | The one way to reach WARP's gateways by (`sni`, `plain`, `fragment`, `fragment-fine`; a build without it ignores it); empty: each in turn |
 | `network.upstream_proxy_enabled` | `false` | Uses `network.upstream_proxy`; off keeps it and its login, and connects directly. Saving an address where there was none turns it on |
-| `network.upstream_proxy` | empty | `host:port` of the user's own SOCKS5 proxy, for a network that blocks or slows Mozilla: while on, every connection to Mozilla and to the control plane goes through it. Not this program's own port. HTTP/3 is not used then. [OPERATOR.md](OPERATOR.md#upstream-proxy) |
+| `network.upstream_proxy_type` | empty | The upstream proxy's kind: `socks5`, `http` (HTTP CONNECT), or empty to find out which it speaks, SOCKS5 first, at the first connection and again after one fails. A pasted `http://` or `socks5://` address sets it on saving |
+| `network.upstream_proxy` | empty | `host:port` of the user's own SOCKS5 or HTTP proxy, for a network that blocks or slows Mozilla: while on, every connection to Mozilla and to the control plane goes through it. Not this program's own port. HTTP/3 is not used then. [OPERATOR.md](OPERATOR.md#upstream-proxy) |
 | `network.upstream_proxy_username` / `upstream_proxy_password` | empty | Its login, both or neither, up to 255 bytes each. In `config.json` as it is, like `proxy.password` |
 | `network.hello_split` | `auto` | Automatic mode tries fragmentation when a Guardian token request needs it. Manual choices are `off`, `first-byte`, `sni`, and `record`. Find it under TLS fragmentation in the app or dashboard settings. |
 | `network.api_relay_ech_config` | empty | Where the ECH key comes from: empty, the relay's own name's HTTPS DNS record; a name, that name's record (for a Cloudflare relay, any Cloudflare name, such as `cloudflare-ech.com`); or the key itself (an ECHConfigList in base64) |
@@ -76,6 +89,10 @@ Files are written atomically with owner-only permissions on POSIX systems. On Wi
 | `routing.enabled` | `false` | Send the region's destinations and those named by `routing.direct` directly, refuse `routing.block`; the rest through Mozilla ([CONFIGURATION.md](CONFIGURATION.md#routing)) |
 | `routing.region` | `ir` | `ir`, `cn`, `ru`, `af`, `tr`, `id`, `br`, or `""` (none): its preset Direct rules, plus `geoip:private`, are written into `routing.direct`; another region swaps them |
 | `routing.direct` / `block` | Iran's presets / empty | Rules, editable: geosite:TAG, geoip:TAG, ext:FILE:TAG, domain:, full:, keyword:, regexp:, IP, CIDR |
+| `routing.proxy` | empty | Rules for destinations that always go through Mozilla, read first: they win over Block, Direct, and WARP's rules; a port Mozilla does not connect to still goes through WARP while it carries the connections |
+| `routing.warp_services` | `telegram`, `instagram`, `whatsapp`, `youtube` | Services whose connections go through WARP alone while WARP carries the connections, by the geo lists' tags (`config.WarpServiceRules`) |
+| `routing.warp` | empty | Rules of the user's own for destinations that go through WARP alone, beside the services; the rules that were the defaults before the services are removed on load |
+| `routing.warp_other_ports` | `true` | Whether TCP and UDP to the ports Mozilla does not connect to go through WARP while WARP carries the connections; off, they do not go out |
 | `routing.resolve_domains` | `false` | Look names up to apply IP rules (DNS over HTTPS through Mozilla, never the local DNS) |
 | `routing.geosite_url` / `geoip_url` / `update_interval` | Iran-v2ray-rules `geosite.dat` / Iran-v2ray-rules `geoip.dat` / `240h` | List sources and how often they are downloaded again |
 | `system_proxy.mode` | `clear` | Windows, applied by the tray, the app mode, or the status screen running the proxy; the user's choice is kept here, so the next start uses it: `set` (Windows' proxy setting points at the local proxy while it runs) or `clear` (system proxy off, once); any other value is refused |

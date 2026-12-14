@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -566,6 +567,57 @@ func TestRoutedOpenerRoutesUDP(t *testing.T) {
 	}
 }
 
+// While WARP carries the connections, UDP to the ports Mozilla does not
+// carry goes through WARP; with WARP alone, all of it does.
+func TestRoutedOpenerSendsUDPThroughWarp(t *testing.T) {
+	upstream := &fakeUDPUpstream{}
+	o := NewRoutedOpener(upstream)
+	t.Cleanup(o.Close)
+	var opened []string
+	SetWarpUDP(func(_ context.Context, authority string) (UDPTunnel, error) {
+		opened = append(opened, authority)
+		return newFakeUDPTunnel(authority), nil
+	}, false)
+	t.Cleanup(func() { SetWarpUDP(nil, false) })
+
+	tunnel, err := o.OpenUDP("149.154.167.51:599", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tunnel.Close()
+	if r, ok := tunnel.(interface{ Route() string }); !ok || r.Route() != RouteWarp {
+		t.Error("the route is not WARP")
+	}
+	// Mozilla's own ports stay with Mozilla.
+	before := upstream.count.Load()
+	if tunnel, err = o.OpenUDP("stun.example:3478", ""); err != nil {
+		t.Fatal(err)
+	}
+	tunnel.Close()
+	if upstream.count.Load() != before+1 || len(opened) != 1 {
+		t.Fatalf("Mozilla asked %d times, WARP %q", upstream.count.Load()-before, opened)
+	}
+
+	// WARP alone: every port.
+	SetWarpUDP(func(_ context.Context, authority string) (UDPTunnel, error) {
+		opened = append(opened, authority)
+		return newFakeUDPTunnel(authority), nil
+	}, true)
+	if tunnel, err = o.OpenUDP("stun.example:3478", ""); err != nil {
+		t.Fatal(err)
+	}
+	tunnel.Close()
+	if len(opened) != 2 || upstream.count.Load() != before+1 {
+		t.Fatalf("WARP %q", opened)
+	}
+
+	// Not through WARP: refused as before.
+	SetWarpUDP(nil, false)
+	if _, err := o.OpenUDP("149.154.167.51:599", ""); !errors.Is(err, ErrUDPPort) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 // Without UDP upstream (no such opener) a client's UDP is refused.
 func TestRoutedOpenerWithoutUDPUpstream(t *testing.T) {
 	o := NewRoutedOpener(&fakeTunnelOpener{})
@@ -618,5 +670,107 @@ func TestWatchedConnKnowsAnUpload(t *testing.T) {
 	w.lastRead.Store(time.Now().Add(-2 * upstreamBusyGrace).UnixNano())
 	if w.uploading() {
 		t.Fatal("an upload excuses silence for ever")
+	}
+}
+
+// The WARP rules' UDP goes through WARP to any port; UDP to the ports
+// Mozilla does not carry goes there unless routing.warp_other_ports is off.
+func TestRoutedOpenerWarpRulesUDP(t *testing.T) {
+	upstream := &fakeUDPUpstream{}
+	o := NewRoutedOpener(upstream)
+	t.Cleanup(o.Close)
+	router, err := routing.New(routing.Config{Warp: []string{"149.154.160.0/20"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.SetRouter(router)
+	var opened []string
+	SetWarpUDP(func(_ context.Context, authority string) (UDPTunnel, error) {
+		opened = append(opened, authority)
+		return newFakeUDPTunnel(authority), nil
+	}, false)
+	t.Cleanup(func() { SetWarpUDP(nil, false); SetWarpOtherPorts(true) })
+
+	// A rule's UDP on a port Mozilla carries: WARP.
+	tunnel, err := o.OpenUDP("149.154.167.51:3478", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tunnel.Close()
+	// Another port: WARP.
+	if tunnel, err = o.OpenUDP("203.0.113.7:599", ""); err != nil {
+		t.Fatal(err)
+	}
+	tunnel.Close()
+	// Mozilla's port, no rule: Mozilla.
+	if tunnel, err = o.OpenUDP("203.0.113.7:3478", ""); err != nil {
+		t.Fatal(err)
+	}
+	tunnel.Close()
+	if len(opened) != 2 || upstream.count.Load() != 1 {
+		t.Fatalf("WARP %q, Mozilla %d", opened, upstream.count.Load())
+	}
+	if !WarpCarriesUDP() || !WarpCarriesRuleUDP() {
+		t.Error("WarpCarriesUDP or WarpCarriesRuleUDP")
+	}
+
+	// Other ports off: refused, as without WARP; a rule's still WARP.
+	SetWarpOtherPorts(false)
+	if _, err := o.OpenUDP("203.0.113.7:599", ""); !errors.Is(err, ErrUDPPort) {
+		t.Fatalf("err = %v", err)
+	}
+	if tunnel, err = o.OpenUDP("149.154.167.51:599", ""); err != nil {
+		t.Fatal(err)
+	}
+	tunnel.Close()
+	if len(opened) != 3 {
+		t.Fatalf("WARP %q", opened)
+	}
+	if WarpCarriesUDP() || !WarpCarriesRuleUDP() {
+		t.Error("WarpCarriesUDP or WarpCarriesRuleUDP")
+	}
+}
+
+// TCP to a port Mozilla does not connect to goes through WARP while it
+// carries the connections, unless routing.warp_other_ports is off; GitHub's
+// SSH keeps its way through Mozilla.
+func TestRoutedOpenerWarpOtherPortsTCP(t *testing.T) {
+	upstream := &pipeRecorder{}
+	o := NewRoutedOpener(upstream)
+	t.Cleanup(o.Close)
+	var dialed []string
+	SetWarpDial(func(_ context.Context, network, address string) (net.Conn, error) {
+		dialed = append(dialed, address)
+		client, server := net.Pipe()
+		server.Close()
+		return client, nil
+	})
+	t.Cleanup(func() { SetWarpDial(nil); SetWarpOtherPorts(true) })
+
+	for _, authority := range []string{"mail.example:993", "github.com:22", "site.example:443"} {
+		conn, err := o.OpenTunnel(authority)
+		if err != nil {
+			t.Fatalf("%s: %v", authority, err)
+		}
+		conn.Close()
+	}
+	if !slices.Equal(dialed, []string{"mail.example:993"}) || !slices.Equal(upstream.targets(), []string{"ssh.github.com:443", "site.example:443"}) {
+		t.Fatalf("WARP %q, Mozilla %q", dialed, upstream.targets())
+	}
+	if !WarpCarriesOtherPorts() {
+		t.Error("WarpCarriesOtherPorts")
+	}
+
+	SetWarpOtherPorts(false)
+	conn, err := o.OpenTunnel("mail.example:993")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	if len(dialed) != 1 || !slices.Contains(upstream.targets(), "mail.example:993") {
+		t.Fatalf("WARP %q, Mozilla %q", dialed, upstream.targets())
+	}
+	if WarpCarriesOtherPorts() {
+		t.Error("WarpCarriesOtherPorts with the setting off")
 	}
 }

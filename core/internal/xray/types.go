@@ -57,9 +57,10 @@ type Subscription struct {
 	ID           string    `json:"id"`
 	Name         string    `json:"name"`
 	URL          string    `json:"url"`
-	Enabled      bool      `json:"enabled"`
-	AutoUpdate   bool      `json:"auto_update"`
-	UpdatedAt    time.Time `json:"updated_at,omitzero"`
+	Enabled           bool      `json:"enabled"`
+	AutoUpdate        bool      `json:"auto_update"`
+	AutoUpdateMinutes int       `json:"auto_update_minutes,omitempty"`
+	UpdatedAt         time.Time `json:"updated_at,omitzero"`
 	Upload       int64     `json:"upload,omitempty"`
 	Download     int64     `json:"download,omitempty"`
 	Total        int64     `json:"total,omitempty"`

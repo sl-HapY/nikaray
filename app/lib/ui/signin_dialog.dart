@@ -319,6 +319,10 @@ class _SignInDialogState extends State<_SignInDialog> {
               focusNode: _emailFocus,
               autofocus: widget.email.isEmpty,
               keyboardType: TextInputType.emailAddress,
+              // The keyboard's action key goes on to the password (a TV's
+              // remote has no other easy way there).
+              textInputAction: TextInputAction.next,
+              onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
               autofillHints: const [
                 AutofillHints.email,
                 AutofillHints.username,
@@ -414,6 +418,7 @@ class _SignInDialogState extends State<_SignInDialog> {
         SignInError.tooManyCodes => l.signInTooManyCodes,
         SignInError.timedOut => l.signInTimedOut,
         SignInError.network => l.signInNetwork,
+        SignInError.dns => l.signInDns,
         SignInError.tokenBlocked => l.browserSignInBlocked,
         SignInError.blocked when widget.onBrowserRetry != null =>
           l.browserSignInBlocked,

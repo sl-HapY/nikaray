@@ -140,6 +140,8 @@ func ParseURI(raw string) (Profile, error) {
 		return parseSocksOrHTTPURI(raw, "socks")
 	case strings.HasPrefix(lower, "http://"), strings.HasPrefix(lower, "https://"):
 		return parseSocksOrHTTPURI(raw, "http")
+	case strings.HasPrefix(lower, "ssh://"):
+		return parseSSHURI(raw)
 	default:
 		return Profile{}, fmt.Errorf("unsupported URI scheme")
 	}
@@ -509,6 +511,59 @@ func parseSocksOrHTTPURI(raw, proto string) (Profile, error) {
 	}, nil
 }
 
+func parseSSHURI(raw string) (Profile, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return Profile{}, fmt.Errorf("invalid ssh URI: %w", err)
+	}
+	host := u.Hostname()
+	portStr := u.Port()
+	if portStr == "" {
+		portStr = "22"
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || host == "" || port <= 0 || port > 65535 {
+		return Profile{}, errors.New("ssh URI missing valid host or port")
+	}
+	var username, password string
+	if u.User != nil {
+		username = u.User.Username()
+		password, _ = u.User.Password()
+		if password == "" && username != "" {
+			if decoded, err := decodeBase64Flexible(username); err == nil && strings.Contains(string(decoded), ":") {
+				parts := strings.SplitN(string(decoded), ":", 2)
+				username, password = parts[0], parts[1]
+			}
+		}
+	}
+	q := u.Query()
+	if username == "" {
+		username = firstNonEmpty(q.Get("username"), q.Get("user"))
+	}
+	if password == "" {
+		password = firstNonEmpty(q.Get("password"), q.Get("pass"))
+	}
+	if username == "" {
+		return Profile{}, errors.New("ssh URI missing username")
+	}
+	remark, _ := url.PathUnescape(u.Fragment)
+	if remark == "" {
+		remark = net.JoinHostPort(host, strconv.Itoa(port))
+	}
+	return Profile{
+		ID:       newID(),
+		Name:     remark,
+		Protocol: "ssh",
+		Address:  host,
+		Port:     port,
+		RawURI:   raw,
+		Username: username,
+		Password: password,
+		Network:  "tcp",
+		AddedAt:  time.Now().UTC(),
+	}, nil
+}
+
 // ParseJSONProfiles imports an Xray JSON config (full config with outbounds[], a
 // single outbound object, or a JSON array of outbounds/configs).
 func ParseJSONProfiles(raw string) ([]Profile, error) {
@@ -841,6 +896,18 @@ func (p Profile) ToURI() string {
 		}
 		u := url.URL{
 			Scheme:   scheme,
+			User:     user,
+			Host:     net.JoinHostPort(p.Address, strconv.Itoa(p.Port)),
+			Fragment: p.Name,
+		}
+		return u.String()
+	case "ssh":
+		var user *url.Userinfo
+		if p.Username != "" {
+			user = url.UserPassword(p.Username, p.Password)
+		}
+		u := url.URL{
+			Scheme:   "ssh",
 			User:     user,
 			Host:     net.JoinHostPort(p.Address, strconv.Itoa(p.Port)),
 			Fragment: p.Name,

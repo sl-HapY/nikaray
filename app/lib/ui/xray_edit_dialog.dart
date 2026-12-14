@@ -113,12 +113,20 @@ Future<bool?> showXraySubscriptionDialog(
   final nameCtrl = TextEditingController(text: existing?.name ?? '');
   final urlCtrl = TextEditingController(text: existing?.url ?? '');
   var autoUpdate = existing?.autoUpdate ?? true;
+  var autoUpdateMinutes = existing?.autoUpdateMinutes ?? 0;
+  var inHours = autoUpdateMinutes >= 60 && autoUpdateMinutes % 60 == 0;
+  final intervalCtrl = TextEditingController(
+    text: autoUpdateMinutes == 0
+        ? ''
+        : (inHours ? '${autoUpdateMinutes ~/ 60}' : '$autoUpdateMinutes'),
+  );
   try {
     return await showDialog<bool>(
       context: context,
       builder: (ctx) {
         final l = AppLocalizations.of(ctx);
         var busy = false;
+        String? intervalError;
         return StatefulBuilder(
           builder: (ctx, setState) => AlertDialog(
             title: Text(
@@ -126,36 +134,114 @@ Future<bool?> showXraySubscriptionDialog(
             ),
             content: SizedBox(
               width: 420,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: InputDecoration(
-                      labelText: l.xraySubName,
-                      border: const OutlineInputBorder(),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: InputDecoration(
+                        labelText: l.xraySubName,
+                        border: const OutlineInputBorder(),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: urlCtrl,
-                    textDirection: TextDirection.ltr,
-                    decoration: InputDecoration(
-                      labelText: l.xraySubUrl,
-                      hintText: 'https://...',
-                      border: const OutlineInputBorder(),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: urlCtrl,
+                      textDirection: TextDirection.ltr,
+                      decoration: InputDecoration(
+                        labelText: l.xraySubUrl,
+                        hintText: 'https://...',
+                        border: const OutlineInputBorder(),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: autoUpdate,
-                    title: Text(l.xraySubAutoUpdate),
-                    onChanged: busy
-                        ? null
-                        : (v) => setState(() => autoUpdate = v),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: autoUpdate,
+                      title: Text(l.xraySubAutoUpdate),
+                      onChanged: busy
+                          ? null
+                          : (v) => setState(() => autoUpdate = v),
+                    ),
+                    if (autoUpdate) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: intervalCtrl,
+                              enabled: !busy,
+                              keyboardType: TextInputType.number,
+                              textDirection: TextDirection.ltr,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                labelText: l.xraySubAutoUpdateHours,
+                                hintText: inHours ? '1 - 24' : '5 - 1440',
+                                errorText: intervalError,
+                                border: const OutlineInputBorder(),
+                              ),
+                              onChanged: (v) {
+                                final trimmed = v.trim();
+                                if (trimmed.isEmpty) {
+                                  setState(() {
+                                    autoUpdateMinutes = 0;
+                                    intervalError = null;
+                                  });
+                                  return;
+                                }
+                                final parsed = int.tryParse(trimmed);
+                                final mins = parsed == null
+                                    ? -1
+                                    : (inHours ? parsed * 60 : parsed);
+                                setState(() {
+                                  if (mins == 0) {
+                                    autoUpdateMinutes = 0;
+                                    intervalError = null;
+                                  } else if (mins < 5 || mins > 1440) {
+                                    intervalError = l.numberInvalid(
+                                      inHours ? 1 : 5,
+                                      inHours ? 24 : 1440,
+                                    );
+                                  } else {
+                                    autoUpdateMinutes = mins;
+                                    intervalError = null;
+                                  }
+                                });
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SegmentedButton<bool>(
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(value: false, label: Text('min')),
+                              ButtonSegment(value: true, label: Text('hr')),
+                            ],
+                            selected: {inHours},
+                            onSelectionChanged: busy
+                                ? null
+                                : (v) => setState(() {
+                                      inHours = v.first;
+                                      final cur =
+                                          int.tryParse(intervalCtrl.text.trim());
+                                      if (cur != null && cur > 0) {
+                                        final next = inHours
+                                            ? (cur / 60).round().clamp(1, 24)
+                                            : (cur * 60).clamp(5, 1440);
+                                        intervalCtrl.text = '$next';
+                                        autoUpdateMinutes =
+                                            inHours ? next * 60 : next;
+                                        intervalError = null;
+                                      }
+                                    }),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
             actions: [
@@ -164,7 +250,7 @@ Future<bool?> showXraySubscriptionDialog(
                 child: Text(l.cancel),
               ),
               FilledButton(
-                onPressed: busy
+                onPressed: busy || (autoUpdate && intervalError != null)
                     ? null
                     : () async {
                         final url = urlCtrl.text.trim();
@@ -178,6 +264,8 @@ Future<bool?> showXraySubscriptionDialog(
                                 name: name,
                                 url: url,
                                 autoUpdate: autoUpdate,
+                                autoUpdateMinutes:
+                                    autoUpdate ? autoUpdateMinutes : 0,
                               );
                             } else {
                               await api.updateXraySubscription(
@@ -185,6 +273,8 @@ Future<bool?> showXraySubscriptionDialog(
                                 name: name,
                                 url: url,
                                 autoUpdate: autoUpdate,
+                                autoUpdateMinutes:
+                                    autoUpdate ? autoUpdateMinutes : 0,
                               );
                             }
                           });
@@ -210,6 +300,7 @@ Future<bool?> showXraySubscriptionDialog(
       },
     );
   } finally {
+    intervalCtrl.dispose();
     nameCtrl.dispose();
     urlCtrl.dispose();
   }
@@ -233,6 +324,7 @@ Future<bool?> showXrayManualConfigDialog(
     'hysteria2',
     'socks',
     'http',
+    'ssh',
   }.contains(protocol)) {
     protocol = 'vless';
   }
@@ -330,10 +422,18 @@ Future<bool?> showXrayManualConfigDialog(
                           ),
                           DropdownMenuItem(value: 'socks', child: Text('SOCKS5')),
                           DropdownMenuItem(value: 'http', child: Text('HTTP')),
+                          DropdownMenuItem(value: 'ssh', child: Text('SSH')),
                         ],
                         onChanged: busy
                             ? null
-                            : (v) => setState(() => protocol = v ?? 'vless'),
+                            : (v) => setState(() {
+                                protocol = v ?? 'vless';
+                                if (protocol == 'ssh' &&
+                                    (portCtrl.text.trim() == '443' ||
+                                        portCtrl.text.trim().isEmpty)) {
+                                  portCtrl.text = '22';
+                                }
+                              }),
                       ),
                       const SizedBox(height: 10),
                       field(nameCtrl, l.xrayRemark, ltr: false),
@@ -357,8 +457,11 @@ Future<bool?> showXrayManualConfigDialog(
                           protocol == 'shadowsocks' ||
                           protocol == 'hysteria2' ||
                           protocol == 'socks' ||
-                          protocol == 'http') ...[
-                        if (protocol == 'socks' || protocol == 'http')
+                          protocol == 'http' ||
+                          protocol == 'ssh') ...[
+                        if (protocol == 'socks' ||
+                            protocol == 'http' ||
+                            protocol == 'ssh')
                           field(userCtrl, l.xrayUsername),
                         if (protocol == 'shadowsocks')
                           field(methodCtrl, l.xrayMethod),

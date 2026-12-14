@@ -156,7 +156,7 @@ func TestALinuxReleaseInstalls(t *testing.T) {
 	thePackage = linuxPackage
 	t.Cleanup(func() { thePackage = windowsPackage })
 	r := newRelease(t, "1.2.3")
-	r.files[AssetName("1.2.3")] = appTar(t,
+	r.files[PackageFile()] = appTar(t,
 		tarExe("arman-vpn/arman-vpn", "app 1.2.3"),
 		tarExe("arman-vpn/core/arman-vpn-core", "core 1.2.3"),
 		tarExe("arman-vpn/core/arman-vpn-tun", "tun 1.2.3"),
@@ -188,7 +188,7 @@ func TestAMacReleaseInstalls(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		files = append(files, tarSymlink("Arman VPN.app/Contents/Frameworks/App.framework/App", "Versions/Current/App"))
 	}
-	r.files[AssetName("1.2.3")] = appTar(t, files...)
+	r.files[PackageFile()] = appTar(t, files...)
 	r.sign()
 	r.serve(t)
 	if AssetName("1.2.3") != "Arman-VPN-1.2.3-macOS.tar.gz" {

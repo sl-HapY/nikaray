@@ -76,6 +76,7 @@ func ensureEgressHook() {
 type Engine struct {
 	profile Profile
 	inst    *xcore.Instance
+	ssh     *sshTunnel
 	closeMu sync.Mutex
 	closed  bool
 }
@@ -135,8 +136,15 @@ func applyAllowInsecure(pbCfg *xcore.Config) {
 	}
 }
 
-// StartEngine starts an embedded Xray-core instance for profile and settings.
+// StartEngine starts an embedded Xray-core instance (or SSH tunnel) for profile and settings.
 func StartEngine(profile Profile, xs config.Xray) (*Engine, error) {
+	if strings.EqualFold(profile.Protocol, "ssh") {
+		sshTun, err := startSSHEngine(profile)
+		if err != nil {
+			return nil, err
+		}
+		return &Engine{profile: profile, ssh: sshTun}, nil
+	}
 	ensureEgressHook()
 	pbCfg, err := BuildProtobufConfig(profile, xs)
 	if err != nil {
@@ -161,6 +169,9 @@ func (e *Engine) Close() error {
 		return nil
 	}
 	e.closed = true
+	if e.ssh != nil {
+		return e.ssh.Close()
+	}
 	if e.inst != nil {
 		return e.inst.Close()
 	}
@@ -185,6 +196,9 @@ func (e *Engine) OpenUDP(authority, _ string) (proxy.UDPTunnel, error) {
 }
 
 func (e *Engine) dialContext(ctx context.Context, network, authority string) (net.Conn, error) {
+	if e.ssh != nil {
+		return e.ssh.dialContext(ctx, network, authority)
+	}
 	dest, err := xnet.ParseDestination(network + ":" + authority)
 	if err != nil {
 		return nil, fmt.Errorf("invalid destination %q: %w", authority, err)

@@ -15,9 +15,12 @@ import '../l10n/app_localizations.dart';
 import '../platform.dart';
 import 'bypass_apps_page.dart';
 import 'connection_mode.dart';
+import 'data_usage.dart';
 import 'format.dart';
 import 'port_dialog.dart';
 import 'relay_test_dialog.dart';
+import 'reset_settings.dart';
+import 'warp_details.dart';
 import 'widgets.dart';
 
 /// The program file the user picks in the system's open dialog (title, the
@@ -76,11 +79,13 @@ enum SettingsSection {
   general,
   xray,
   connection,
+  warp,
   relay,
   upstreamProxy,
   fragment,
   routing,
   dns,
+  usage,
   tun,
   advanced,
 }
@@ -115,17 +120,22 @@ List<(String, List<SettingsEntry>)> settingsGroups(
     l.settingsTabVpn,
     [
       (SettingsSection.connection, Icons.computer_rounded, l.sectionConnection),
-      (SettingsSection.relay, Icons.cloud_outlined, l.apiRelay),
+      (SettingsSection.warp, Icons.cloud_outlined, l.warp),
+      (SettingsSection.relay, Icons.cloud_sync_outlined, l.apiRelay),
       (SettingsSection.fragment, Icons.content_cut_rounded, l.tlsFragment),
       (SettingsSection.upstreamProxy, Icons.lan_outlined, l.upstreamProxy),
     ],
   ),
-  // The app's port and the web dashboard: computers only.
-  if (!Platform.isAndroid)
-    (
-      l.groupApp,
-      [(SettingsSection.advanced, Icons.build_outlined, l.sectionAdvanced)],
-    ),
+  (
+    l.groupApp,
+    [
+      (SettingsSection.usage, Icons.data_usage_rounded, l.dataUsage),
+      // The app's port and the web dashboard: computers only; last of all,
+      // after the logs the computer's list adds.
+      if (!Platform.isAndroid)
+        (SettingsSection.advanced, Icons.build_outlined, l.sectionAdvanced),
+    ],
+  ),
 ];
 
 /// Whether a setting the search found is on this platform at all. The
@@ -210,8 +220,24 @@ List<(SettingsSection, String)> settingsIndex(AppLocalizations l) => [
   (SettingsSection.relay, l.personalRelay),
   (SettingsSection.relay, l.sharedRelay),
   (SettingsSection.fragment, l.tlsFragment),
+  (SettingsSection.warp, l.warp),
+  (SettingsSection.warp, l.warpMode),
+  (SettingsSection.warp, l.warpAdvanced),
+  (SettingsSection.warp, l.warpSni),
+  (SettingsSection.warp, l.warpEndpoint),
+  (SettingsSection.warp, l.ipVersion),
+  (SettingsSection.warp, l.warpScan),
+  (SettingsSection.warp, l.warpMtu),
+  (SettingsSection.warp, l.warpWay),
+  (SettingsSection.warp, l.warpFingerprint),
+  (SettingsSection.warp, l.warpTransport),
+  (SettingsSection.warp, l.warpNoize),
+  (SettingsSection.routing, l.warp),
+  (SettingsSection.routing, l.warpRules),
+  (SettingsSection.routing, l.warpOtherPorts),
   (SettingsSection.routing, l.blockAds),
   (SettingsSection.routing, l.blockRules),
+  (SettingsSection.routing, l.proxyRules),
   (SettingsSection.routing, l.bypassApps),
   (SettingsSection.routing, l.directRules),
   (SettingsSection.routing, l.region),
@@ -291,18 +317,52 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _saving = false;
   String? _dnsPreset;
 
+  /// The WARP settings' typed fields, with one Save button.
+  final _warpFields = _FieldGroup();
+
   CoreController get _core => widget.core;
+
+  /// The open section's focus, which takes Esc.
+  final _sectionFocus = FocusNode(debugLabel: 'settings section');
 
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_escape);
     _load();
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_escape);
+    _sectionFocus.dispose();
     _search.dispose();
+    _warpFields.dispose();
     super.dispose();
+  }
+
+  /// Esc goes back to the list of sections, like the back arrow: from a
+  /// field too, and after a click beside a field, which leaves the focus
+  /// on the page's route, outside the section. Not while a dialog or a
+  /// menu is on top: those close on Esc themselves.
+  bool _escape(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        _open == null ||
+        widget.section != null) {
+      return false;
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus != null &&
+        focus != _sectionFocus.enclosingScope &&
+        focus != _sectionFocus &&
+        !focus.ancestors.contains(_sectionFocus)) {
+      return false;
+    }
+    setState(() => _open = null);
+    return true;
   }
 
   Future<void> _load() async {
@@ -501,11 +561,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   for (final entry in entries)
                     if (matches(entry.$3)) entry,
                 ],
-                onOpenLogs != null &&
-                    entries.last.$1 == SettingsSection.advanced &&
-                    matches(l.navLogs),
+                onOpenLogs != null && title == l.groupApp && matches(l.navLogs),
+                title == l.groupApp && matches(l.resetSettings),
               ),
-          ].where((g) => g.$2.isNotEmpty || g.$3).toList();
+          ].where((g) => g.$2.isNotEmpty || g.$3 || g.$4).toList();
           // The settings themselves, when something was typed: the name of
           // each, under the section that holds it, so one tap opens it.
           final hits = _query.isEmpty
@@ -561,14 +620,20 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
-              for (final (title, entries, logs) in shown)
+              for (final (title, entries, logs, reset) in shown)
                 SettingsGroup(
                   title: title,
                   tiles: [
+                    // Advanced after the logs; the reset last of all.
                     for (final (section, icon, name) in entries)
-                      row(icon, name, () => setState(() => _open = section)),
+                      if (section != SettingsSection.advanced)
+                        row(icon, name, () => setState(() => _open = section)),
                     if (logs)
                       row(Icons.receipt_long_outlined, l.navLogs, onOpenLogs!),
+                    for (final (section, icon, name) in entries)
+                      if (section == SettingsSection.advanced)
+                        row(icon, name, () => setState(() => _open = section)),
+                    if (reset) ResetSettingsTile(core: _core, onReset: _load),
                   ],
                 ),
               if (hits.isNotEmpty)
@@ -611,6 +676,8 @@ class _SettingsPageState extends State<SettingsPage> {
             if (!fixed) const SizedBox(height: 16),
             if (open == SettingsSection.general)
               _general(l, s)
+            else if (open == SettingsSection.usage)
+              _usage(l, s)
             else if (_config == null)
               const LinearProgressIndicator()
             else
@@ -619,6 +686,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 SettingsSection.connection => _connection(l),
                 SettingsSection.relay => _bypass(l),
                 SettingsSection.upstreamProxy => _upstreamProxy(l),
+                SettingsSection.warp => _warp(l),
                 SettingsSection.fragment => _fragment(l),
                 SettingsSection.routing => _routing(l),
                 SettingsSection.tun => _tun(l),
@@ -628,14 +696,8 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         );
         if (fixed) return page;
-        // Esc goes back to the list of sections, like the back arrow.
-        return CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): () =>
-                setState(() => _open = null),
-          },
-          child: Focus(autofocus: true, child: page),
-        );
+        // Esc goes back to the list of sections ([_escape]).
+        return Focus(focusNode: _sectionFocus, autofocus: true, child: page);
       },
     );
   }
@@ -650,6 +712,14 @@ class _SettingsPageState extends State<SettingsPage> {
           title: l.language,
           value: s.language,
           onChanged: _pickLanguage,
+          // Each language after its flag; the system's language after a
+          // globe the size of one.
+          leading: (code) => code.isEmpty
+              ? const SizedBox(
+                  width: 24,
+                  child: Icon(Icons.language_rounded, size: 20),
+                )
+              : CountryFlag(code: languageFlags[code]!, width: 24),
           options: [
             ('', l.languageSystem, null),
             for (final code in AppSettings.supportedLanguages)
@@ -753,6 +823,13 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
     ),
   );
+
+  int _subUpdateMinutes() {
+    final mins = _intVal(['xray', 'sub_auto_update_minutes'], -1);
+    if (mins >= 0) return mins;
+    final hours = _intVal(['xray', 'sub_auto_update_hours'], 24);
+    return hours > 0 ? hours * 60 : 0;
+  }
 
   Widget _xray(AppLocalizations l) {
     return Column(
@@ -995,28 +1072,23 @@ class _SettingsPageState extends State<SettingsPage> {
         Panel(
           title: l.xraySubscriptions,
           icon: Icons.rss_feed_rounded,
-          child: Column(
-            children: [
-              _TextSetting(
-                label: l.xraySubAutoUpdateHours,
-                value: '${_intVal(['xray', 'sub_auto_update_hours'], 24)}',
-                onSave: (v) async {
-                  final parsed = int.tryParse(v.trim());
-                  if (parsed == null || parsed < 0 || parsed > 720) {
-                    showError(context, l.numberInvalid(0, 720));
-                    return;
-                  }
-                  await _save({
-                    ['xray', 'sub_auto_update_hours']: parsed,
-                  });
-                },
-              ),
-            ],
+          child: _XraySubIntervalSetting(
+            minutes: _subUpdateMinutes(),
+            saving: _saving,
+            onSave: (mins) => _save({
+              ['xray', 'sub_auto_update_minutes']: mins,
+              ['xray', 'sub_auto_update_hours']: mins >= 60 && mins % 60 == 0
+                  ? mins ~/ 60
+                  : 0,
+            }),
           ),
         ),
       ],
     );
   }
+
+  Widget _usage(AppLocalizations l, AppSettings s) =>
+      DataUsageView(core: _core);
 
   Widget _connection(AppLocalizations l) {
     final status = _core.status;
@@ -1273,8 +1345,19 @@ class _SettingsPageState extends State<SettingsPage> {
     username: _str(['network', 'upstream_proxy_username']),
     password: _str(['network', 'upstream_proxy_password']),
     ownListen: _str(['proxy', 'listen']),
+    onTest: (address, username, password) => _core.call(
+      (api) => api.upstreamProxyTest(
+        type: '',
+        address: address,
+        username: username,
+        password: password,
+      ),
+    ),
+    // The kind is found out (SOCKS5 or HTTP), unless a pasted socks5:// or
+    // http:// says it.
     onSave: (enabled, address, username, password) => _save({
       ['network', 'upstream_proxy_enabled']: enabled,
+      ['network', 'upstream_proxy_type']: '',
       ['network', 'upstream_proxy']: address,
       ['network', 'upstream_proxy_username']: username,
       ['network', 'upstream_proxy_password']: password,
@@ -1283,6 +1366,295 @@ class _SettingsPageState extends State<SettingsPage> {
       ['network', 'upstream_proxy_enabled']: false,
     }),
   );
+
+  /// Cloudflare's WARP as the way to Mozilla, for a network that blocks
+  /// Mozilla's servers (network.warp_enabled): the WARP engine beside the
+  /// core carries the connections, and the traffic still leaves through
+  /// Mozilla. Off where this build has no engine.
+  Widget _warp(AppLocalizations l) {
+    final available = _core.status?.warpAvailable ?? false;
+    // network.warp_enabled, warp_always, and warp_only, as one choice.
+    final mode = _bool(['network', 'warp_only'])
+        ? 'only'
+        : !_bool(['network', 'warp_enabled'])
+        ? 'off'
+        : _bool(['network', 'warp_always'])
+        ? 'always'
+        : 'auto';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Panel(
+          title: l.warp,
+          icon: Icons.cloud_outlined,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l.warpHint, style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: 8),
+              _Choice<String>(
+                icon: Icons.tune_rounded,
+                title: l.warpMode,
+                value: mode,
+                onChanged: _saving || !available ? null : _setWarpMode,
+                options: [
+                  ('auto', l.warpModeAuto, null),
+                  ('always', l.warpModeAlways, null),
+                  ('only', l.warpModeOnly, null),
+                  ('off', l.warpModeOff, null),
+                ],
+                hints: [
+                  l.warpModeAutoHint,
+                  l.warpModeAlwaysHint,
+                  l.warpModeOnlyHint,
+                  l.warpModeOffHint,
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _warpAdvanced(l, available),
+        // The test, the path it found, and the engine's log, under the
+        // settings they try.
+        const SizedBox(height: 16),
+        WarpDetails(core: _core),
+      ],
+    );
+  }
+
+  /// The WARP engine set by hand (network.warp_sni, warp_endpoint,
+  /// warp_transport, warp_noize, warp_scan, warp_fingerprint, warp_way,
+  /// warp_ip, warp_mtu), for a
+  /// network whose filter changes faster than the app. A choice is saved
+  /// when made; the typed fields share one Save button. The server name
+  /// offers the core's suggestions.
+  Widget _warpAdvanced(AppLocalizations l, bool available) {
+    final sni = _str(['network', 'warp_sni']);
+    final ip = _str(['network', 'warp_ip']);
+    final endpoint = _str(['network', 'warp_endpoint']);
+    final way = _str(['network', 'warp_way']);
+    final scan = _str(['network', 'warp_scan']);
+    final fingerprint = _str(['network', 'warp_fingerprint']);
+    final transport = _str(['network', 'warp_transport']);
+    final noize = _str(['network', 'warp_noize']);
+    final mtu = switch (_get(['network', 'warp_mtu'])) {
+      final num n when n > 0 => n.toInt(),
+      _ => 0,
+    };
+    final ways = [
+      ...?_core.status?.warpWays,
+      if (way.isNotEmpty && !(_core.status?.warpWays.contains(way) ?? false))
+        way,
+    ];
+    final enabled = !_saving && available;
+    return Panel(
+      title: l.warpAdvanced,
+      icon: Icons.settings_suggest_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The most used first. A field left empty shows, faded, what
+          // the engine uses for it.
+          _TextSetting(
+            group: _warpFields,
+            ltr: true,
+            label: l.warpSni,
+            placeholder: [
+              _core.status?.warpSni ?? '',
+              ...?_core.status?.warpSniNames,
+              'www.cloudflare.com',
+            ].firstWhere((n) => n.isNotEmpty),
+            value: sni,
+            validator: (v) => v.trim().isEmpty || _isHostName(v.trim())
+                ? null
+                : l.warpSniInvalid,
+            onSave: (v) => _save({
+              ['network', 'warp_sni']: v.trim(),
+            }),
+            suggestions: _core.status?.warpSniNames ?? const [],
+            suggestionsLabel: l.warpSniSuggested,
+            inUse: _core.status?.warpSni ?? '',
+            inUseLabel: l.warpSniInUse,
+          ),
+          const SizedBox(height: 16),
+          _TextSetting(
+            group: _warpFields,
+            ltr: true,
+            label: l.warpEndpoint,
+            placeholder: '162.159.198.2:443',
+            value: endpoint,
+            validator: (v) => v.trim().isEmpty || _isIpPort(v.trim())
+                ? null
+                : l.warpEndpointInvalid,
+            onSave: (v) => _save({
+              ['network', 'warp_endpoint']: v.trim(),
+            }),
+          ),
+          const SizedBox(height: 16),
+          // The engine's own names, the same in every language.
+          _Dropdown(
+            label: l.warpTransport,
+            value: transport,
+            onChanged: enabled
+                ? (v) => _save({
+                    ['network', 'warp_transport']: v,
+                  })
+                : null,
+            options: const [('', 'HTTP/2'), ('h3', 'HTTP/3')],
+          ),
+          const SizedBox(height: 16),
+          // Noise before a QUIC handshake: HTTP/3's alone.
+          _Dropdown(
+            label: l.warpNoize,
+            helper: transport == 'h3' ? null : l.warpNoizeH3Only,
+            value: noize,
+            onChanged: enabled && transport == 'h3'
+                ? (v) => _save({
+                    ['network', 'warp_noize']: v,
+                  })
+                : null,
+            options: const [
+              ('', 'Firewall'),
+              ('off', 'Off'),
+              ('light', 'Light'),
+              ('balanced', 'Balanced'),
+              ('gfw', 'GFW'),
+              ('aggressive', 'Aggressive'),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _Dropdown(
+            label: l.warpScan,
+            value: scan,
+            onChanged: enabled
+                ? (v) => _save({
+                    ['network', 'warp_scan']: v,
+                  })
+                : null,
+            options: const [
+              ('', 'Turbo'),
+              ('balanced', 'Balanced'),
+              ('thorough', 'Thorough'),
+              ('verified', 'Verified'),
+              ('ironclad', 'Ironclad'),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _Dropdown(
+            label: l.warpFingerprint,
+            value: fingerprint,
+            onChanged: enabled
+                ? (v) => _save({
+                    ['network', 'warp_fingerprint']: v,
+                  })
+                : null,
+            options: const [
+              ('', 'Default'),
+              ('chrome', 'Chrome'),
+              ('firefox', 'Firefox'),
+            ],
+          ),
+          if (ways.length > 1 || way.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _Dropdown(
+              label: l.warpWay,
+              value: way,
+              onChanged: enabled
+                  ? (v) => _save({
+                      ['network', 'warp_way']: v,
+                    })
+                  : null,
+              // The ways as how the ClientHello is cut: "sni" sends it
+              // whole, with the server name chosen; "plain" (whole, the
+              // engine's own name) only while it is the one set.
+              options: [
+                ('', 'Auto'),
+                for (final w in ways)
+                  if (w != 'plain' || way == 'plain') (w, _warpWayName(w)),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          _Dropdown(
+            label: l.ipVersion,
+            value: ip,
+            onChanged: enabled
+                ? (v) => _save({
+                    ['network', 'warp_ip']: v,
+                  })
+                : null,
+            options: [
+              ('', l.warpModeAuto),
+              ('v4', l.ipVersionV4),
+              ('v6', l.ipVersionV6),
+              ('both', l.ipVersionDual),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _TextSetting(
+            group: _warpFields,
+            label: l.warpMtu,
+            placeholder: '1280',
+            value: mtu == 0 ? '' : '$mtu',
+            validator: (v) {
+              final t = v.trim();
+              if (t.isEmpty) return null;
+              final n = int.tryParse(t);
+              return n != null && n >= 576 && n <= 1500
+                  ? null
+                  : l.warpMtuInvalid;
+            },
+            onSave: (v) => _save({
+              ['network', 'warp_mtu']: int.tryParse(v.trim()) ?? 0,
+            }),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: _GroupSaveButton(group: _warpFields),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Saves a WARP mode; WARP alone, which leaves Mozilla out, after a
+  /// confirmation.
+  Future<void> _setWarpMode(String mode) async {
+    if (mode == 'only') {
+      final l = AppLocalizations.of(context);
+      // A question, not a setting: not in the settings search.
+      final question = l.warpOnlyWarnTitle;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          icon: Icon(
+            Icons.warning_amber_rounded,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          title: Text(question),
+          content: Text(l.warpOnlyWarn),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l.warpOnlyConfirm),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    await _save({
+      ['network', 'warp_enabled']: mode != 'off',
+      ['network', 'warp_always']: mode == 'always',
+      ['network', 'warp_only']: mode == 'only',
+    });
+  }
 
   /// How the TLS connections to Mozilla and the relay start, for a network
   /// that filters by server name (network.hello_split).
@@ -1397,6 +1769,17 @@ class _SettingsPageState extends State<SettingsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // First, as the router reads it first: it wins over the others.
+              _TextSetting(
+                label: l.proxyRules,
+                hint: l.proxyRulesHint,
+                value: _list(['routing', 'proxy']).join('\n'),
+                multiline: true,
+                onSave: (v) => _save({
+                  ['routing', 'proxy']: _lines(v),
+                }),
+              ),
+              const SizedBox(height: 16),
               // The region's rules are in the Direct list itself: the user can
               // change or remove them; another region replaces them.
               _TextSetting(
@@ -1447,6 +1830,8 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         const SizedBox(height: 16),
+        _routingWarp(l),
+        const SizedBox(height: 16),
         Panel(
           title: l.routingLists,
           icon: Icons.public_rounded,
@@ -1467,6 +1852,87 @@ class _SettingsPageState extends State<SettingsPage> {
           child: _DestinationTest(core: _core),
         ),
       ],
+    );
+  }
+
+  /// The services routing.warp_services can name (the core's
+  /// config.WarpServiceRules), in the order shown.
+  static const _warpServices = ['telegram', 'instagram', 'whatsapp', 'youtube'];
+
+  static String _serviceName(AppLocalizations l, String id) => switch (id) {
+    'telegram' => l.serviceTelegram,
+    'instagram' => l.serviceInstagram,
+    'whatsapp' => l.serviceWhatsapp,
+    _ => l.serviceYoutube,
+  };
+
+  /// What goes through WARP while it carries the connections: the services
+  /// picked (routing.warp_services), the user's own sites (routing.warp),
+  /// and the connections to the ports Mozilla does not connect to
+  /// (routing.warp_other_ports).
+  Widget _routingWarp(AppLocalizations l) {
+    final theme = Theme.of(context);
+    final services = _list(['routing', 'warp_services']);
+    return Panel(
+      title: l.warp,
+      icon: Icons.cloud_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l.warpServices, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 2),
+          Text(
+            l.warpServicesHint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final id in _warpServices)
+                FilterChip(
+                  label: Text(_serviceName(l, id)),
+                  selected: services.contains(id),
+                  onSelected: _saving
+                      ? null
+                      : (on) => _save({
+                          ['routing', 'warp_services']: [
+                            for (final s in _warpServices)
+                              if (s == id ? on : services.contains(s)) s,
+                          ],
+                        }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _TextSetting(
+            label: l.warpRules,
+            hint: l.warpRulesHint,
+            value: _list(['routing', 'warp']).join('\n'),
+            multiline: true,
+            onSave: (v) => _save({
+              ['routing', 'warp']: _lines(v),
+            }),
+          ),
+          const Divider(height: 24),
+          _Row(
+            icon: Icons.call_rounded,
+            label: l.warpOtherPorts,
+            value: l.warpOtherPortsHint,
+            child: Switch(
+              value: _get(['routing', 'warp_other_ports']) != false,
+              onChanged: _saving
+                  ? null
+                  : (v) => _save({
+                      ['routing', 'warp_other_ports']: v,
+                    }),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1914,6 +2380,7 @@ Future<T?> _pickOne<T>(
   required T value,
   required List<(T, String, TextStyle?)> options,
   List<String>? hints,
+  Widget Function(T value)? leading,
 }) => showDialog<T>(
   context: context,
   builder: (context) => AlertDialog(
@@ -1931,7 +2398,15 @@ Future<T?> _pickOne<T>(
               for (final (i, (v, label, style)) in options.indexed)
                 RadioListTile<T>(
                   value: v,
-                  title: Text(label, style: style),
+                  title: leading == null
+                      ? Text(label, style: style)
+                      : Row(
+                          children: [
+                            leading(v),
+                            const SizedBox(width: 12),
+                            Flexible(child: Text(label, style: style)),
+                          ],
+                        ),
                   subtitle: hints == null ? null : Text(hints[i]),
                 ),
             ],
@@ -2041,11 +2516,19 @@ class _Choice<T> extends StatelessWidget {
     required this.value,
     required this.options,
     required this.onChanged,
+    this.leading,
+    this.hints,
   });
 
   final IconData icon;
   final String title;
   final T value;
+
+  /// A line under each choice's label, in the list.
+  final List<String>? hints;
+
+  /// What goes before each choice's label in the list (a language's flag).
+  final Widget Function(T value)? leading;
 
   /// Each value with its label and the label's style (a language in its
   /// own font).
@@ -2058,6 +2541,8 @@ class _Choice<T> extends StatelessWidget {
       title: title,
       value: value,
       options: options,
+      leading: leading,
+      hints: hints,
     );
     if (picked != null && picked != value) onChanged?.call(picked);
   }
@@ -2074,7 +2559,7 @@ class _Choice<T> extends StatelessWidget {
   }
 }
 
-/// A setting as one row, as in Hiddify: its icon, its name with the
+/// A setting as one row: its icon, its name with the
 /// current value under it, and a switch (or nothing) at the end. A tap
 /// opens the choices, the port dialog, or the page it names.
 class _Row extends StatelessWidget {
@@ -2361,11 +2846,37 @@ class _TextSetting extends StatefulWidget {
     this.validator,
     this.testLabel,
     this.onTest,
+    this.placeholder,
+    this.group,
+    this.ltr = false,
+    this.suggestions = const [],
+    this.suggestionsLabel,
+    this.inUse = '',
+    this.inUseLabel,
   });
 
   final String label;
   final String value;
   final Future<void> Function(String value) onSave;
+
+  /// Shown faded while the field is empty: what is used then.
+  final String? placeholder;
+
+  /// Fields saved together by one button ([_GroupSaveButton]): this one
+  /// has none of its own then, and Enter saves the group.
+  final _FieldGroup? group;
+
+  /// Laid out left to right in every language, label and suggestions too:
+  /// a value that is English anyway (a host name, an address).
+  final bool ltr;
+
+  /// Values to pick, as chips under the field headed [suggestionsLabel]:
+  /// one picked is saved, picked again it is cleared; [inUse] is marked
+  /// with [inUseLabel].
+  final List<String> suggestions;
+  final String? suggestionsLabel;
+  final String inUse;
+  final String? inUseLabel;
   final String? hint;
   final bool multiline;
   final String? Function(String value)? validator;
@@ -2382,6 +2893,12 @@ class _TextSettingState extends State<_TextSetting> {
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    widget.group?._fields.add(this);
+  }
+
+  @override
   void didUpdateWidget(_TextSetting old) {
     super.didUpdateWidget(old);
     // A saved value comes back from the core; keep unsaved typing. A field
@@ -2395,11 +2912,19 @@ class _TextSettingState extends State<_TextSetting> {
 
   @override
   void dispose() {
+    widget.group?._fields.remove(this);
     _controller.dispose();
     super.dispose();
   }
 
   bool get _dirty => _controller.text != widget.value;
+
+  /// Checks the text for the group's Save; false shows why.
+  bool _check() {
+    final error = widget.validator?.call(_controller.text);
+    setState(() => _error = error);
+    return error == null;
+  }
 
   Future<void> _submit() async {
     final error = widget.validator?.call(_controller.text);
@@ -2423,14 +2948,24 @@ class _TextSettingState extends State<_TextSetting> {
           : null,
       decoration: InputDecoration(
         labelText: widget.label,
+        hintText: widget.placeholder,
+        // The placeholder shows with the field at rest too.
+        floatingLabelBehavior: widget.placeholder == null
+            ? null
+            : FloatingLabelBehavior.always,
         helperText: widget.hint,
         helperMaxLines: 6,
         errorText: _error,
         isDense: true,
         border: const OutlineInputBorder(),
       ),
-      onChanged: (_) => setState(() => _error = null),
-      onSubmitted: widget.multiline ? null : (_) => _submit(),
+      onChanged: (_) {
+        setState(() => _error = null);
+        widget.group?._changed();
+      },
+      onSubmitted: widget.multiline
+          ? null
+          : (_) => widget.group != null ? widget.group!.save() : _submit(),
     );
     final button = _saving
         ? const SizedBox.square(
@@ -2438,43 +2973,171 @@ class _TextSettingState extends State<_TextSetting> {
             child: CircularProgressIndicator(strokeWidth: 2),
           )
         : FilledButton(onPressed: _dirty ? _submit : null, child: Text(l.save));
+    final theme = Theme.of(context);
+    final top = <Widget>[
+      field,
+      if (widget.suggestions.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        Text(
+          widget.suggestionsLabel ?? '',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (final s in widget.suggestions)
+              ChoiceChip(
+                // Small: a list of names to pick from, not the page's
+                // content.
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                showCheckmark: false,
+                // Picked: saved as the one set by hand; picked again:
+                // back to automatic.
+                selected: s == widget.value,
+                onSelected: _saving
+                    ? null
+                    : (on) {
+                        _controller.text = on ? s : '';
+                        setState(() => _error = null);
+                        _submit();
+                      },
+                // The one in use now in the colour of what works, picked
+                // or not; its name in the tooltip.
+                side: s == widget.inUse
+                    ? const BorderSide(color: StatusColors.good, width: 1.5)
+                    : null,
+                backgroundColor: s == widget.inUse
+                    ? StatusColors.good.withValues(alpha: 0.10)
+                    : null,
+                selectedColor: s == widget.inUse
+                    ? StatusColors.good.withValues(alpha: 0.18)
+                    : null,
+                checkmarkColor: s == widget.inUse ? StatusColors.good : null,
+                tooltip: s == widget.inUse ? widget.inUseLabel : null,
+                label: Text(
+                  s,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: s == widget.inUse ? StatusColors.good : null,
+                    fontWeight: s == widget.inUse ? FontWeight.w600 : null,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    ];
     // The button goes under the field, which keeps the whole width.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        field,
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            if (widget.onTest != null)
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: OutlinedButton.icon(
-                    onPressed: _saving || _controller.text.trim().isEmpty
-                        ? null
-                        : () {
-                            final error = widget.validator?.call(
-                              _controller.text,
-                            );
-                            setState(() => _error = error);
-                            if (error == null) {
-                              FocusScope.of(context).unfocus();
-                              widget.onTest!(_controller.text);
-                            }
-                          },
-                    icon: const Icon(Icons.health_and_safety_outlined),
-                    label: Text(widget.testLabel ?? ''),
+        if (widget.ltr)
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: top,
+            ),
+          )
+        else
+          ...top,
+        if (widget.group == null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (widget.onTest != null)
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      onPressed: _saving || _controller.text.trim().isEmpty
+                          ? null
+                          : () {
+                              final error = widget.validator?.call(
+                                _controller.text,
+                              );
+                              setState(() => _error = error);
+                              if (error == null) {
+                                FocusScope.of(context).unfocus();
+                                widget.onTest!(_controller.text);
+                              }
+                            },
+                      icon: const Icon(Icons.health_and_safety_outlined),
+                      label: Text(widget.testLabel ?? ''),
+                    ),
                   ),
-                ),
-              )
-            else
-              const Spacer(),
-            const SizedBox(width: 8),
-            button,
-          ],
-        ),
+                )
+              else
+                const Spacer(),
+              const SizedBox(width: 8),
+              button,
+            ],
+          ),
+        ],
       ],
+    );
+  }
+}
+
+/// Text settings saved together by one [_GroupSaveButton]: each changed one
+/// is saved once all of them are valid.
+class _FieldGroup extends ChangeNotifier {
+  final _fields = <_TextSettingState>{};
+  bool _saving = false;
+
+  bool get dirty => _fields.any((f) => f._dirty);
+  bool get saving => _saving;
+
+  void _changed() => notifyListeners();
+
+  Future<void> save() async {
+    if (_saving) return;
+    final changed = [
+      for (final f in _fields)
+        if (f._dirty) f,
+    ];
+    // Every one checked, so each shows its own error.
+    final valid = [for (final f in changed) f._check()];
+    if (changed.isEmpty || valid.contains(false)) return;
+    _saving = true;
+    notifyListeners();
+    try {
+      for (final f in changed) {
+        if (f.mounted) await f.widget.onSave(f._controller.text);
+      }
+    } finally {
+      _saving = false;
+      notifyListeners();
+    }
+  }
+}
+
+/// The one Save button of a [_FieldGroup], enabled while a field changed.
+class _GroupSaveButton extends StatelessWidget {
+  const _GroupSaveButton({required this.group});
+
+  final _FieldGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return ListenableBuilder(
+      listenable: group,
+      builder: (context, _) => group.saving
+          ? const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : FilledButton(
+              onPressed: group.dirty ? group.save : null,
+              child: Text(l.save),
+            ),
     );
   }
 }
@@ -2609,6 +3272,7 @@ class _UpstreamProxy extends StatefulWidget {
     required this.ownListen,
     required this.onSave,
     required this.onTurnOff,
+    required this.onTest,
   });
 
   /// network.upstream_proxy_enabled.
@@ -2630,6 +3294,14 @@ class _UpstreamProxy extends StatefulWidget {
   onSave;
   final Future<void> Function() onTurnOff;
 
+  /// Tests the proxy as the form holds it.
+  final Future<UpstreamTest> Function(
+    String address,
+    String username,
+    String password,
+  )
+  onTest;
+
   @override
   State<_UpstreamProxy> createState() => _UpstreamProxyState();
 }
@@ -2645,6 +3317,10 @@ class _UpstreamProxyState extends State<_UpstreamProxy> {
   late final _pass = TextEditingController(text: widget.password);
   bool _show = false;
   bool _saving = false;
+  bool _testing = false;
+  UpstreamTest? _test;
+  String _testError = '';
+
   String? _hostError;
   String? _portError;
   String? _loginError;
@@ -2728,6 +3404,38 @@ class _UpstreamProxyState extends State<_UpstreamProxy> {
       pass,
     );
     if (mounted) setState(() => _saving = false);
+  }
+
+  /// Tests the proxy as the fields hold it, saved or not.
+  Future<void> _runTest() async {
+    final l = AppLocalizations.of(context);
+    final (host, withHost) = splitAddress(_host.text);
+    final port = withHost.isNotEmpty ? withHost : _port.text;
+    final number = int.tryParse(port);
+    if (host.isEmpty || number == null || number < 1 || number > 65535) {
+      setState(() {
+        _hostError = host.isEmpty ? l.upstreamProxyInvalid : null;
+        _portError = host.isEmpty ? null : l.upstreamProxyInvalidPort;
+      });
+      return;
+    }
+    setState(() {
+      _testing = true;
+      _test = null;
+      _testError = '';
+    });
+    try {
+      final result = await widget.onTest(
+        joinAddress(host, port),
+        _user.text.trim(),
+        _pass.text.trim(),
+      );
+      if (mounted) setState(() => _test = result);
+    } catch (e) {
+      if (mounted) setState(() => _testError = '$e');
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
   }
 
   Future<void> _toggle(bool on) async {
@@ -2869,20 +3577,157 @@ class _UpstreamProxyState extends State<_UpstreamProxy> {
               onSubmitted: (_) => _submit(),
             ),
             const SizedBox(height: 12),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: _saving
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : FilledButton(
-                      onPressed: _dirty ? _submit : null,
-                      child: Text(l.save),
-                    ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _testing ? null : _runTest,
+                  icon: _testing
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.network_check_rounded, size: 18),
+                  label: Text(l.upstreamProxyTest),
+                ),
+                const SizedBox(width: 8),
+                _saving
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : FilledButton(
+                        onPressed: _dirty ? _submit : null,
+                        child: Text(l.save),
+                      ),
+              ],
             ),
+            if (_test case final test?) ...[
+              const SizedBox(height: 12),
+              _UpstreamTestCard(test: test),
+            ] else if (_testError.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                _testError,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The upstream proxy test's result: what the proxy speaks, where its
+/// traffic leaves (flag, country, address), and how fast; or that nothing
+/// came back, with why in a few words.
+class _UpstreamTestCard extends StatelessWidget {
+  const _UpstreamTestCard({required this.test});
+
+  final UpstreamTest test;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final color = test.ok ? Colors.green.shade600 : scheme.error;
+    final title = test.ok
+        ? l.upstreamProxyWorks
+        : test.stage == 'address'
+        ? l.upstreamProxyInvalid
+        : l.upstreamProxyNoAnswer;
+    // The protocols' own names, the same in every language.
+    final kinds = [
+      for (final k in test.kinds) k == 'http' ? 'HTTP' : 'SOCKS5',
+    ].join(' · ');
+    final facts = <(IconData, String)>[
+      if (kinds.isNotEmpty) (Icons.lan_outlined, kinds),
+      if (test.ip.isNotEmpty) (Icons.public_rounded, ltr(test.ip)),
+      if (test.ms > 0) (Icons.speed_rounded, l.milliseconds(test.ms)),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (test.ok && test.country.length == 2) ...[
+            CountryFlag(code: test.country, width: 40),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      test.ok
+                          ? Icons.check_circle_rounded
+                          : Icons.error_outline_rounded,
+                      size: 18,
+                      color: color,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (test.ok && test.country.length == 2) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    countryName(l, test.country),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+                if (test.ok && facts.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      for (final (icon, text) in facts)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(icon, size: 14, color: scheme.onSurfaceVariant),
+                            const SizedBox(width: 4),
+                            Text(text, style: theme.textTheme.bodySmall),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+                // Why, in the core's few English words.
+                if (!test.ok && test.error.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    test.error,
+                    textDirection: TextDirection.ltr,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2943,6 +3788,36 @@ class _RoutingListsState extends State<_RoutingLists> {
     }
   }
 
+  /// Whether to use a list source that has no tag for Iran's sites while
+  /// the routing country is Iran; better is a source that has it.
+  Future<bool> _confirmNoIran(String source, String better) async {
+    final l = AppLocalizations.of(context);
+    // A question, not a setting: not in the settings search.
+    final question = l.listSourceNoIranTitle;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(
+          Icons.warning_amber_rounded,
+          color: Theme.of(context).colorScheme.error,
+        ),
+        title: Text(question),
+        content: Text(l.listSourceNoIran(ltr(source), ltr(better))),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l.listSourceNoIranConfirm),
+          ),
+        ],
+      ),
+    );
+    return ok == true && mounted;
+  }
+
   Future<void> _update() async {
     final l = AppLocalizations.of(context);
     setState(() => _updating = true);
@@ -2974,6 +3849,8 @@ class _RoutingListsState extends State<_RoutingLists> {
     ]..sort();
     final lines = [
       if (info != null && info.error.isNotEmpty) info.error,
+      if (info != null && info.missingTags.isNotEmpty)
+        l.routingMissingTags(ltr(info.missingTags.join(', '))),
       if (dates.isNotEmpty) l.listsUpdatedAgo(formatSince(l, dates.first)),
       if (files.isNotEmpty)
         [
@@ -3004,9 +3881,21 @@ class _RoutingListsState extends State<_RoutingLists> {
           icon: Icons.cloud_outlined,
           title: l.listSource,
           value: info.source,
-          onChanged: (id) {
+          onChanged: (id) async {
             final s = sources.firstWhere((s) => s.id == id);
-            widget.onSource(s.geositeUrl, s.geoipUrl);
+            // Lists without the country's tag leave its sites out of the
+            // routing: asked first (only Iran's case is known).
+            final better = sources
+                .where((o) => !o.missingRegions.contains(info.region))
+                .map((o) => o.name)
+                .firstOrNull;
+            if (info.region == 'ir' &&
+                s.missingRegions.contains(info.region) &&
+                better != null &&
+                !await _confirmNoIran(s.name, better)) {
+              return;
+            }
+            await widget.onSource(s.geositeUrl, s.geoipUrl);
           },
           options: [
             for (final s in sources) (s.id, s.name, null),
@@ -3157,6 +4046,7 @@ class _DestinationTestState extends State<_DestinationTest> {
     final (text, color) = switch (r?.route) {
       'direct' => (l.routeDirect, StatusColors.good),
       'block' => (l.routeBlock, StatusColors.bad),
+      'warp' => (l.connRouteWarp, const Color(0xFFF38020)),
       _ => (l.routeProxy, theme.colorScheme.primary),
     };
     return Column(
@@ -3452,6 +4342,201 @@ class _DnsResultRow extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// A way's name (warp.Ways) as the Fragment field's choice, the same in
+/// every language; its own name for one this app does not know.
+String _warpWayName(String way) => switch (way) {
+  'sni' => 'Off',
+  'plain' => 'Off (www.cloudflare.com)',
+  'fragment' => 'On',
+  'fragment-fine' => 'Fine (slow)',
+  _ => way,
+};
+
+/// A choice as an outlined field with its menu, like the text fields
+/// beside it.
+class _Dropdown extends StatelessWidget {
+  const _Dropdown({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.helper,
+  });
+
+  final String label;
+
+  /// A line under the field (why it is off).
+  final String? helper;
+  final String value;
+  final List<(String, String)> options;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return DropdownButtonFormField<String>(
+      // A value saved elsewhere (reset) shows.
+      key: ValueKey(value),
+      initialValue: options.any((o) => o.$1 == value) ? value : null,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: helper,
+        isDense: true,
+        border: const OutlineInputBorder(),
+      ),
+      items: [
+        for (final (v, name) in options)
+          DropdownMenuItem(value: v, child: Text(name)),
+      ],
+      onChanged: onChanged == null
+          ? null
+          : (v) {
+              if (v != null && v != value) onChanged!(v);
+            },
+    );
+  }
+}
+
+/// A DNS name of two labels at least (network.warp_sni; the core checks
+/// it too).
+bool _isHostName(String s) => RegExp(
+  r'^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+'
+  r'[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$',
+).hasMatch(s);
+
+/// An IP and port, "162.159.198.1:443" or "[2606:4700::1]:443"
+/// (network.warp_endpoint).
+bool _isIpPort(String s) {
+  final i = s.lastIndexOf(':');
+  if (i <= 0) return false;
+  final port = int.tryParse(s.substring(i + 1));
+  var host = s.substring(0, i);
+  if (host.startsWith('[') && host.endsWith(']')) {
+    host = host.substring(1, host.length - 1);
+  } else if (host.contains(':')) {
+    return false;
+  }
+  return port != null &&
+      port > 0 &&
+      port < 65536 &&
+      InternetAddress.tryParse(host) != null;
+}
+
+class _XraySubIntervalSetting extends StatefulWidget {
+  const _XraySubIntervalSetting({
+    required this.minutes,
+    required this.saving,
+    required this.onSave,
+  });
+
+  final int minutes;
+  final bool saving;
+  final Future<void> Function(int minutes) onSave;
+
+  @override
+  State<_XraySubIntervalSetting> createState() =>
+      _XraySubIntervalSettingState();
+}
+
+class _XraySubIntervalSettingState extends State<_XraySubIntervalSetting> {
+  late bool _inHours;
+  late TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromWidget();
+  }
+
+  @override
+  void didUpdateWidget(covariant _XraySubIntervalSetting oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.minutes != widget.minutes) _syncFromWidget();
+  }
+
+  void _syncFromWidget() {
+    final m = widget.minutes;
+    _inHours = m >= 60 && m % 60 == 0;
+    final display = m == 0 ? '0' : (_inHours ? '${m ~/ 60}' : '$m');
+    _ctrl = TextEditingController(text: display);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final l = AppLocalizations.of(context);
+    final raw = int.tryParse(_ctrl.text.trim());
+    if (raw == null) {
+      showError(context, l.numberInvalid(_inHours ? 1 : 5, _inHours ? 24 : 1440));
+      return;
+    }
+    if (raw == 0) {
+      widget.onSave(0);
+      return;
+    }
+    final mins = _inHours ? raw * 60 : raw;
+    if (mins < 5 || mins > 1440) {
+      showError(context, l.numberInvalid(_inHours ? 1 : 5, _inHours ? 24 : 1440));
+      return;
+    }
+    widget.onSave(mins);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _ctrl,
+            enabled: !widget.saving,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              isDense: true,
+              labelText: l.xraySubAutoUpdateHours,
+              hintText: _inHours ? '1 - 24' : '5 - 1440 (0 = Off)',
+              border: const OutlineInputBorder(),
+            ),
+            onSubmitted: (_) => _apply(),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('min')),
+            ButtonSegment(value: true, label: Text('hr')),
+          ],
+          selected: {_inHours},
+          onSelectionChanged: widget.saving
+              ? null
+              : (v) {
+                  setState(() {
+                    _inHours = v.first;
+                    final cur = int.tryParse(_ctrl.text.trim());
+                    if (cur != null && cur > 0) {
+                      _ctrl.text = _inHours
+                          ? '${(cur / 60).round().clamp(1, 24)}'
+                          : '${(cur * 60).clamp(5, 1440)}';
+                    }
+                  });
+                },
+        ),
+        const SizedBox(width: 8),
+        FilledButton.tonal(
+          onPressed: widget.saving ? null : _apply,
+          child: Text(l.save),
+        ),
+      ],
     );
   }
 }

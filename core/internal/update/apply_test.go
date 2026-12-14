@@ -131,11 +131,44 @@ func TestAFailedApplyStartsTheOldVersion(t *testing.T) {
 	if read(t, filepath.Join(appDir, "core", "arman-vpn-core.exe")) != "core 1.0.0" || read(t, filepath.Join(appDir, "data", "app.so")) != "assets 1.0.0" {
 		t.Fatal("the old version is not back")
 	}
-	if r := readResult(t, dataDir); r.OK || !strings.Contains(r.Error, "data") {
+	if r := readResult(t, dataDir); r.OK || r.Denied || !strings.Contains(r.Error, "data") {
 		t.Fatalf("%+v", r)
 	}
 	if len(f.started) != 1 || f.started[0] != appDir || f.marked != nil {
 		t.Fatalf("started %v, marked %v", f.started, f.marked)
+	}
+}
+
+// When the system refuses to change the app (macOS's App Management), the
+// result says so, and the old version starts.
+func TestARefusedApplySaysTheSystemDenied(t *testing.T) {
+	if !platformSupported {
+		t.Skip("Windows, Linux, and macOS only")
+	}
+	newRelease(t, "1.2.3").serve(t)
+	appDir, dataDir := appFolder(t, "1.0.0", true)
+	installed(t, appDir, dataDir)
+	renameWait = 50 * time.Millisecond
+	rename = func(from, to string) error {
+		if filepath.Base(from) == "data" && strings.HasPrefix(from, appDir) {
+			return &os.LinkError{Op: "rename", Old: from, New: to, Err: os.ErrPermission}
+		}
+		return os.Rename(from, to)
+	}
+	t.Cleanup(func() { rename, renameWait = os.Rename, 10*time.Second })
+	var f fakeProcesses
+	f.install(t)
+	if err := Apply(dataDir); err == nil {
+		t.Fatal("no error")
+	}
+	if read(t, filepath.Join(appDir, "data", "app.so")) != "assets 1.0.0" {
+		t.Fatal("the old version is not back")
+	}
+	if r := readResult(t, dataDir); r.OK || !r.Denied {
+		t.Fatalf("%+v", r)
+	}
+	if len(f.started) != 1 || f.started[0] != appDir {
+		t.Fatalf("started %v", f.started)
 	}
 }
 

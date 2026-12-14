@@ -164,12 +164,18 @@ class MainActivity : FlutterActivity() {
                     ) {
                         CoreService.reconnect(this)
                     }
+                    val bypass = CoreService.appSet(this, CoreService.BYPASS)
+                    val only = CoreService.appSet(this, CoreService.ONLY)
                     mapOf(
                         "mode" to CoreService.appMode(this),
-                        "bypass" to CoreService.appSet(this, CoreService.BYPASS).toList(),
-                        "only" to CoreService.appSet(this, CoreService.ONLY).toList(),
+                        "bypass" to bypass.toList(),
+                        "only" to only.toList(),
                         "declined" to CoreService.appSet(this, CoreService.DECLINED).toList(),
                         "region" to CoreService.regionAppList(),
+                        // Chosen but not on the phone (uninstalled since, or
+                        // from an older version's whole suggested list): kept
+                        // for a reinstall, but not counted or shown.
+                        "missing" to ((bypass + only) - listedPackages()).toList(),
                     )
                 }
                 "setAppRouting" -> {
@@ -318,15 +324,22 @@ class MainActivity : FlutterActivity() {
      * mostly the system's). Packages without code (overlays, resources) use
      * no network and are left out.
      */
+    /** The installed apps the apps page can list: with code, not this one. */
+    private fun listedApplications(): List<ApplicationInfo> {
+        @Suppress("DEPRECATION")
+        return packageManager.getInstalledApplications(0)
+            .filter { it.packageName != packageName && (it.flags and ApplicationInfo.FLAG_HAS_CODE) != 0 }
+    }
+
+    private fun listedPackages(): Set<String> = listedApplications().map { it.packageName }.toSet()
+
     private fun installedApps(): List<Map<String, Any>> {
         val pm = packageManager
         val withIcon = listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)
             .flatMap { pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it), 0) }
             .map { it.activityInfo.packageName }
             .toSet()
-        @Suppress("DEPRECATION")
-        return pm.getInstalledApplications(0)
-            .filter { it.packageName != packageName && (it.flags and ApplicationInfo.FLAG_HAS_CODE) != 0 }
+        return listedApplications()
             .map {
                 mapOf(
                     "package" to it.packageName,
@@ -427,6 +440,11 @@ class MainActivity : FlutterActivity() {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         } ?: uri.lastPathSegment ?: ""
+
+    override fun onTrimMemory(level: Int) {
+        CrashReport.noteTrim("the app", level)
+        super.onTrimMemory(level)
+    }
 
     override fun onDestroy() {
         // Off, nothing needs the core once the UI is gone.

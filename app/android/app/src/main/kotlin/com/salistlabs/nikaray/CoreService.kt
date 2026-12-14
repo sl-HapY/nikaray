@@ -17,6 +17,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import android.widget.Toast
 import java.io.File
@@ -217,6 +218,21 @@ class CoreService : VpnService() {
             turnOff(this)
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_RESTART) {
+            // The notification's Restart, when the connection seems stuck:
+            // the core connects again from nothing (mobile.Restart), and
+            // the VPN's tunnel is set up again on it.
+            if (on) {
+                CrashReport.note("the connection restarts (the notification's Restart)")
+                worker.execute {
+                    mobile.Mobile.restart()
+                    main.post {
+                        if (on && usesVpn(this) && !startTunnel()) turnOff(this)
+                    }
+                }
+            }
+            return START_STICKY
+        }
         if (intent?.action == ACTION_RECONNECT) {
             // New settings: the apps left out of the VPN, or the mode.
             if (on) {
@@ -258,10 +274,29 @@ class CoreService : VpnService() {
 
     /** Another VPN took over, or the user ended this one in the settings. */
     override fun onRevoke() {
+        CrashReport.note("Android revoked the VPN (another VPN, or the settings)")
         turnOff(this)
     }
 
+    override fun onTrimMemory(level: Int) {
+        CrashReport.noteTrim("the VPN service", level)
+        super.onTrimMemory(level)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onLowMemory() {
+        CrashReport.note("Android is low on memory (the VPN service)")
+        @Suppress("DEPRECATION")
+        super.onLowMemory()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        CrashReport.note("the app was removed from the recent apps")
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
+        CrashReport.note("the VPN service ends")
         destroyed = true
         main.removeCallbacks(watchCountry)
         // A notification posted at the last moment goes too.
@@ -423,6 +458,10 @@ class CoreService : VpnService() {
             this, 1, Intent(this, CoreService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
+        val restart = PendingIntent.getService(
+            this, 2, Intent(this, CoreService::class.java).setAction(ACTION_RESTART),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL)
         } else {
@@ -438,12 +477,14 @@ class CoreService : VpnService() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.notification_stop), stop).build())
+            .addAction(Notification.Action.Builder(null, getString(R.string.notification_restart), restart).build())
             .build()
     }
 
     companion object {
         const val ACTION_STOP = "com.salistlabs.nikaray.STOP"
         private const val ACTION_RECONNECT = "com.salistlabs.nikaray.RECONNECT"
+        private const val ACTION_RESTART = "com.salistlabs.nikaray.RESTART"
         private const val PREFS = "vpn"
         private const val MODE = "app_mode"
         const val MODE_EXCLUDE = "exclude"
@@ -538,10 +579,29 @@ class CoreService : VpnService() {
                     (p.getStringSet(BYPASS, emptySet())?.isNotEmpty() == true)
         }
 
+        /**
+         * The phone's own settings for the log, beside the core's settings
+         * line: VPN or proxy alone, which apps the VPN takes (counts, no
+         * names), and whether Android may stop the app to save battery.
+         */
+        fun noteSettings(context: Context) {
+            try {
+                val apps = when {
+                    !routingEnabled(context) -> "all"
+                    appMode(context) == MODE_INCLUDE -> "only(${appSet(context, ONLY).size})"
+                    else -> "bypass(${appSet(context, BYPASS).size})"
+                }
+                val power = context.getSystemService(PowerManager::class.java)
+                val battery = if (power?.isIgnoringBatteryOptimizations(context.packageName) == true) "unrestricted" else "optimized"
+                CrashReport.note("settings mode=${connectionMode(context)} apps=$apps battery=$battery")
+            } catch (_: Throwable) {
+            }
+        }
+
         fun setRoutingEnabled(context: Context, on: Boolean) {
             val p = prefs(context)
             if (p.contains(ROUTING_ENABLED) && p.getBoolean(ROUTING_ENABLED, false) == on) return
-            p.edit().putBoolean(ROUTING_ENABLED, on).apply()
+            p.edit().putBoolean(ROUTING_ENABLED, on).commit()
             reconnect(context)
         }
 
@@ -549,7 +609,7 @@ class CoreService : VpnService() {
         fun setAppRouting(context: Context, mode: String, sets: Map<String, Set<String>>) {
             val edit = prefs(context).edit().putString(MODE, mode)
             for ((key, packages) in sets) edit.putStringSet(key, packages)
-            edit.apply()
+            edit.commit()
         }
 
         /**
@@ -678,7 +738,10 @@ class CoreService : VpnService() {
         /** Starts the core, with the proxy [on] or off, if it does not run. */
         @Synchronized
         fun startCore(context: Context, on: Boolean): String? {
+            CrashReport.install(context)
             if (mobile.Mobile.running()) return null
+            CrashReport.collectExits(context)
+            CrashReport.collectLog(context)
             if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 importFromComputer(context)
             } else {
@@ -687,7 +750,19 @@ class CoreService : VpnService() {
                 File(context.getExternalFilesDir(null), "import").takeIf { it.exists() }?.deleteRecursively()
             }
             return try {
+                // The phone's time zone: Go keeps UTC on Android, and a day
+                // of data usage would start at UTC midnight.
+                java.util.TimeZone.getDefault().let {
+                    mobile.Mobile.setTimeZone(it.id, it.getOffset(System.currentTimeMillis()) / 1000)
+                }
+                // The WARP engine ships as libaether.so, an executable the
+                // core runs (internal/warp); Android unpacks it here.
+                mobile.Mobile.setWarpEngine(
+                    File(context.applicationInfo.nativeLibraryDir, "libaether.so").absolutePath,
+                )
                 mobile.Mobile.start(dataDir(context).absolutePath, on)
+                CrashReport.noteDevice(context)
+                noteSettings(context)
                 null
             } catch (e: Exception) {
                 Log.e(TAG, "the core did not start", e)

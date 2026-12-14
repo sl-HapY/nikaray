@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -181,6 +183,22 @@ type Routing struct {
 	// Block wins. Direct holds the region's presets and the user's rules.
 	Direct []string `json:"direct"`
 	Block  []string `json:"block"`
+	// Proxy are rules for connections that always go through Mozilla's
+	// proxy; they win over every other list (Block, Direct, and WARP's).
+	Proxy []string `json:"proxy"`
+	// WarpServices are the services whose connections go through WARP
+	// alone, not on to Mozilla, while WARP carries the connections
+	// (network.warp_enabled): services that work from Iran's address WARP
+	// shows, sent the shorter way for speed and to spare the account's
+	// quota. Names of WarpServiceRules. Warp adds rules of the user's own.
+	// Direct and Block win.
+	WarpServices []string `json:"warp_services"`
+	Warp         []string `json:"warp"`
+	// WarpOtherPorts sends the connections to the ports Mozilla does not
+	// connect to (TCP besides 80, 443, 8080, and 8443; UDP outside
+	// proxy.UDPPorts: calls, games, mail, SSH) through WARP while it
+	// carries the connections; else they do not go out. On by default.
+	WarpOtherPorts bool `json:"warp_other_ports"`
 	// ResolveDomains looks up names that no domain rule matched to apply
 	// the IP rules to them (a DNS query per new name, outside the proxy).
 	ResolveDomains bool `json:"resolve_domains"`
@@ -189,6 +207,58 @@ type Routing struct {
 	GeoSiteURL     string   `json:"geosite_url"`
 	GeoIPURL       string   `json:"geoip_url"`
 	UpdateInterval Duration `json:"update_interval"`
+}
+
+// WarpServiceRules are the rules of each service routing.warp_services
+// can name: the geo lists' tags, so they grow with the lists. Instagram's
+// pictures and videos come from Meta's CDN, which is not in its tag. None
+// of these refuses the Iranian address WARP shows; a service that does
+// (Google's paid and AI ones, Spotify) must not be here. A tag the lists
+// of routing.geosite_url lack is left out (routing.Router.MissingWarp).
+var WarpServiceRules = map[string][]string{
+	"telegram":  {"geosite:telegram", "geoip:telegram"},
+	"instagram": {"geosite:instagram", "domain:fbcdn.net", "domain:fbsbx.com"},
+	"whatsapp":  {"geosite:whatsapp"},
+	"youtube":   {"geosite:youtube"},
+}
+
+// DefaultWarpServices are routing.warp_services by default: all of them.
+var DefaultWarpServices = []string{"telegram", "instagram", "whatsapp", "youtube"}
+
+// WarpRules are the rules of the routing's WARP list: those of the
+// services, then the user's own.
+func (r Routing) WarpRules() []string {
+	var rules []string
+	for _, name := range r.WarpServices {
+		rules = append(rules, WarpServiceRules[name]...)
+	}
+	return append(rules, r.Warp...)
+}
+
+// earlierWarpRules were routing.warp by default before the services; a
+// config that still holds them is cleared of them on load (Load).
+var earlierWarpRules = []string{
+	// Telegram: its apps, the web, the CDN, Telegraph, and Fragment.
+	"domain:telegram.org", "domain:t.me", "domain:telegram.me", "domain:telegram.dog",
+	"domain:telesco.pe", "domain:tdesktop.com", "domain:tg.dev", "domain:telegra.ph",
+	"domain:graph.org", "domain:cdn-telegram.org", "domain:telegram-cdn.org",
+	"domain:fragment.com", "domain:comments.app",
+	"91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22",
+	"91.108.20.0/22", "91.108.56.0/22", "91.105.192.0/23", "95.161.64.0/20",
+	"149.154.160.0/20", "185.76.151.0/24",
+	"2001:67c:4e8::/48", "2001:b28:f23c::/48", "2001:b28:f23d::/48", "2001:b28:f23f::/48",
+	"2a0a:f280::/32",
+	// Instagram, and the Meta CDN its pictures and videos come from.
+	"domain:instagram.com", "domain:cdninstagram.com", "domain:ig.me", "domain:instagr.am",
+	"domain:fbcdn.net", "domain:fbsbx.com",
+	// WhatsApp: its apps, the web, links, and media.
+	"domain:whatsapp.net", "domain:whatsapp.com", "domain:wa.me", "domain:whatsapp.biz",
+	// YouTube: the site and its short links, the videos, the pictures, the
+	// app's API, embedded players, and YouTube Kids.
+	"domain:youtube.com", "domain:youtu.be", "domain:yt.be", "domain:googlevideo.com",
+	"domain:ytimg.com", "domain:yt3.ggpht.com", "domain:yt4.ggpht.com",
+	"domain:youtubei.googleapis.com", "domain:youtube.googleapis.com",
+	"domain:youtube-nocookie.com", "domain:youtubekids.com",
 }
 
 // Proxy configures the local SOCKS5 listener and the upstream location.
@@ -284,15 +354,61 @@ type Network struct {
 	// "off" (or empty: whole), "first-byte", "sni" (cut inside the name), or
 	// "record" (two TLS records, cut inside the name).
 	HelloSplit string `json:"hello_split"`
-	// UpstreamProxy, when set, is the host:port of the user's own SOCKS5 proxy,
-	// such as a v2ray client on this device: every connection to Mozilla and to
-	// the control plane goes through it, with the names resolved there, for a
-	// network that blocks or slows Mozilla's servers. HTTP/3 is not used then:
-	// a SOCKS5 connection is TCP. UpstreamProxyUsername and
+	// Edge, when set, is the address Mozilla's servers are reached at in
+	// place of the ones their names resolve to: an IP, or a range (CIDR)
+	// from which each connection picks one. The server's name stays the TLS
+	// name and the certificate check (proxy.SetEdge).
+	Edge string `json:"edge,omitempty"`
+	// UpstreamProxy, when set, is the host:port of the user's own proxy, such
+	// as a v2ray client on this device: every connection to Mozilla and to the
+	// control plane goes through it, with the names resolved there, for a
+	// network that blocks or slows Mozilla's servers. UpstreamProxyType is
+	// its kind: "socks5", "http" (HTTP CONNECT), or empty to find out which
+	// it speaks, SOCKS5 first (resolver.DetectProxy). HTTP/3 is not used
+	// then: either carries TCP only. UpstreamProxyUsername and
 	// UpstreamProxyPassword are its login, both or neither.
 	// UpstreamProxyEnabled uses it (UpstreamProxyInUse): while off, these stay
 	// set and the connections go directly.
+	// WarpEnabled lets the core reach Mozilla through Cloudflare's WARP (the
+	// WARP engine beside the core, internal/warp) when Mozilla's servers do
+	// not answer directly: WARP starts a few seconds into a connection that
+	// has not got through, and carries it when the direct one fails. Not
+	// with an upstream proxy, which takes precedence. On by default.
+	WarpEnabled bool `json:"warp_enabled"`
+	// WarpOnly sends everything through WARP alone and never connects to
+	// Mozilla: for a time when Mozilla's service does not answer at all.
+	// The traffic then leaves where WARP does (usually the user's own
+	// country), and UDP does not go through. Off by default; the app asks
+	// before turning it on.
+	WarpOnly bool `json:"warp_only,omitempty"`
+	// WarpAlways reaches Mozilla through WARP from the start, never
+	// directly, even on a network where Mozilla answers. With WarpEnabled.
+	WarpAlways bool `json:"warp_always,omitempty"`
+	// WarpSNI, WarpIP, WarpEndpoint, and WarpWay set the WARP engine by
+	// hand, for a network whose filter changes faster than the app (empty:
+	// automatic). WarpSNI is the server name of its TLS handshake (a host
+	// name) in every way; WarpIP the addresses its search tries ("v4",
+	// "v6", or "both"); WarpEndpoint a gateway to use without a search (an
+	// IP and port); WarpWay the one way to use (evasion.Tunnels' names:
+	// "sni", "plain", "fragment", "fragment-fine"); WarpScan how its search
+	// picks a gateway (WarpScans; empty: "turbo", the first that answers);
+	// WarpMTU the tunnel's inner MTU (576-1500; 0: 1280, the core's
+	// default); WarpFingerprint its TLS handshakes' fingerprint
+	// (WarpFingerprints; empty: the engine's own).
+	WarpSNI         string `json:"warp_sni,omitempty"`
+	WarpIP          string `json:"warp_ip,omitempty"`
+	WarpEndpoint    string `json:"warp_endpoint,omitempty"`
+	WarpWay         string `json:"warp_way,omitempty"`
+	WarpScan        string `json:"warp_scan,omitempty"`
+	WarpMTU         int    `json:"warp_mtu,omitempty"`
+	WarpFingerprint string `json:"warp_fingerprint,omitempty"`
+	// WarpTransport is MASQUE's transport ("": HTTP/2; "h3": HTTP/3 over
+	// QUIC); WarpNoize the noise before a QUIC handshake (WarpNoizes;
+	// HTTP/3 only; empty: the engine's, firewall).
+	WarpTransport         string `json:"warp_transport,omitempty"`
+	WarpNoize             string `json:"warp_noize,omitempty"`
 	UpstreamProxyEnabled  bool   `json:"upstream_proxy_enabled"`
+	UpstreamProxyType     string `json:"upstream_proxy_type,omitempty"`
 	UpstreamProxy         string `json:"upstream_proxy"`
 	UpstreamProxyUsername string `json:"upstream_proxy_username"`
 	UpstreamProxyPassword string `json:"upstream_proxy_password"`
@@ -355,6 +471,7 @@ func Default() Config {
 			APIRelayECH:        RelayECHOn,
 			GuardianEndpoint:   guardian.DefaultEndpoint,
 			HelloSplit:         hellosplit.Auto,
+			WarpEnabled:        true,
 		},
 		DNS: DNS{
 			Servers:          append([]string(nil), DefaultDNSServers...),
@@ -368,11 +485,51 @@ func Default() Config {
 			Region:         routing.RegionIran,
 			Direct:         routing.RegionRules(routing.RegionIran),
 			Block:          []string{},
+			WarpServices:   append([]string(nil), DefaultWarpServices...),
+			Warp:           []string{},
+			WarpOtherPorts: true,
 			GeoSiteURL:     routing.DefaultGeoSiteURL,
 			GeoIPURL:       routing.DefaultGeoIPURL,
 			UpdateInterval: Duration(DefaultRoutingUpdateInterval),
 		},
 	}
+}
+
+// ResetConnection is cfg with the connection's own settings back at their
+// defaults, for a user who changed them and no longer connects (the app's
+// Reset settings): how Mozilla is reached (transport, IP version, the
+// number of connections), what is done when Mozilla is blocked (WARP, the
+// relays, the ClientHello split, the edge address, the upstream proxy),
+// the DNS, the VPN interface's MTU and QUIC, and the routing lists (the
+// region's usual set). The addresses typed for a personal relay and an
+// upstream proxy stay, turned off. The user's own choices stay too: the
+// location, the routing region and rules, the
+// programs left out of the TUN, the local proxy's address and login, the
+// idle sleep, the accounts, the dashboard, the system proxy mode, and the
+// log detail.
+func ResetConnection(cfg Config) Config {
+	def := Default()
+	cfg.Proxy.Transport = def.Proxy.Transport
+	cfg.Proxy.IPVersion = def.Proxy.IPVersion
+	cfg.Proxy.UpstreamConnections = def.Proxy.UpstreamConnections
+	cfg.Proxy.MaxConnections = def.Proxy.MaxConnections
+	n := def.Network
+	n.APIRelay = cfg.Network.APIRelay
+	n.UpstreamProxyType = cfg.Network.UpstreamProxyType
+	n.UpstreamProxy = cfg.Network.UpstreamProxy
+	n.UpstreamProxyUsername = cfg.Network.UpstreamProxyUsername
+	n.UpstreamProxyPassword = cfg.Network.UpstreamProxyPassword
+	n.APIRelayEnabled = false
+	n.UpstreamProxyEnabled = false
+	cfg.Network = n
+	cfg.DNS = def.DNS
+	cfg.Tun.MTU = def.Tun.MTU
+	cfg.Tun.QUIC = def.Tun.QUIC
+	// The lists the rules read: the region's usual set (the region stays).
+	src := routing.RegionSource(cfg.Routing.Region)
+	cfg.Routing.GeoSiteURL, cfg.Routing.GeoIPURL = src.GeoSiteURL, src.GeoIPURL
+	cfg.Routing.UpdateInterval = def.Routing.UpdateInterval
+	return cfg
 }
 
 // DefaultIdleSleep is how long the proxy waits without a connection
@@ -466,6 +623,14 @@ func Load(path string) (cfg Config, created bool, err error) {
 		cfg.Proxy.AllowLocked = false
 		rewrite = true
 	}
+	// The WARP list of before the services holds the user's own rules
+	// alone: the earlier defaults are the services now.
+	if own := slices.DeleteFunc(slices.Clone(cfg.Routing.Warp), func(rule string) bool {
+		return slices.Contains(earlierWarpRules, rule)
+	}); cfg.Routing.Warp == nil || len(own) != len(cfg.Routing.Warp) {
+		cfg.Routing.Warp = append([]string{}, own...)
+		rewrite = true
+	}
 	cfg.Network.UpstreamProxy = CleanUpstreamProxy(cfg.Network.UpstreamProxy)
 	if cfg.Accounts.Order == nil {
 		cfg.Accounts.Order = []AccountRef{}
@@ -508,6 +673,32 @@ func CleanUpstreamProxy(address string) string {
 	return strings.TrimSuffix(address, "/")
 }
 
+// The kinds of upstream proxy (network.upstream_proxy_type).
+const (
+	UpstreamSOCKS5 = "socks5"
+	UpstreamHTTP   = "http"
+)
+
+// UpstreamProxyKind is network.upstream_proxy_type: "socks5", "http", or
+// "" to find out which the proxy speaks.
+func (n Network) UpstreamProxyKind() string { return n.UpstreamProxyType }
+
+// upstreamScheme is the kind a pasted address names by its scheme
+// (socks5://, http://); "" for none or another one.
+func upstreamScheme(address string) string {
+	scheme, _, ok := strings.Cut(strings.TrimSpace(address), "://")
+	if !ok {
+		return ""
+	}
+	switch strings.ToLower(scheme) {
+	case "socks5", "socks5h", "socks":
+		return UpstreamSOCKS5
+	case "http":
+		return UpstreamHTTP
+	}
+	return ""
+}
+
 // UpstreamProxyInUse is the address of the upstream proxy while it is on; ""
 // connects directly.
 func (n Network) UpstreamProxyInUse() string {
@@ -536,6 +727,11 @@ func (n Network) SharedRelayInUse() bool {
 // cleaned, on when an address comes where there was none, so that filling it
 // in is enough, and off without an address.
 func SettleUpstreamProxy(prev, next Network) Network {
+	// A pasted socks5:// or http:// address says its kind; without one the
+	// kind is found out, unless the client names it.
+	if kind := upstreamScheme(next.UpstreamProxy); kind != "" {
+		next.UpstreamProxyType = kind
+	}
 	next.UpstreamProxy = CleanUpstreamProxy(next.UpstreamProxy)
 	next.UpstreamProxyUsername = strings.TrimSpace(next.UpstreamProxyUsername)
 	next.UpstreamProxyPassword = strings.TrimSpace(next.UpstreamProxyPassword)
@@ -549,9 +745,15 @@ func SettleUpstreamProxy(prev, next Network) Network {
 }
 
 // ValidateUpstreamProxy checks network.upstream_proxy against proxy.listen:
-// empty (none), or the host:port of a SOCKS5 proxy that, while it is on, is not
-// this program's own port, which would send its connections back to itself.
+// empty (none), or the host:port of a SOCKS5 or HTTP proxy that, while it is
+// on, is not this program's own port, which would send its connections back
+// to itself.
 func ValidateUpstreamProxy(n Network, listen string) error {
+	switch n.UpstreamProxyType {
+	case "", UpstreamSOCKS5, UpstreamHTTP:
+	default:
+		return fmt.Errorf("upstream_proxy_type %q is neither socks5 nor http", n.UpstreamProxyType)
+	}
 	if n.UpstreamProxy == "" {
 		return nil
 	}
@@ -566,7 +768,7 @@ func ValidateUpstreamProxy(n Network, listen string) error {
 		return errors.New("the username and the password go together")
 	}
 	if len(n.UpstreamProxyUsername) > 255 || len(n.UpstreamProxyPassword) > 255 {
-		return errors.New("SOCKS5 takes no username or password longer than 255 bytes")
+		return errors.New("no username or password longer than 255 bytes")
 	}
 	ip := net.ParseIP(host)
 	if n.UpstreamProxyEnabled && (host == "localhost" || (ip != nil && (ip.IsLoopback() || ip.IsUnspecified()))) {
@@ -716,8 +918,18 @@ func (c Config) Validate() error {
 	if !hellosplit.Valid(c.Network.HelloSplit) {
 		return fmt.Errorf("network.hello_split: %q is not auto, off, sni, first-byte, or record", c.Network.HelloSplit)
 	}
+	if e := strings.TrimSpace(c.Network.Edge); e != "" {
+		if _, err := netip.ParsePrefix(e); err != nil {
+			if _, err := netip.ParseAddr(e); err != nil {
+				return fmt.Errorf("network.edge: %q is not an IP or a range such as 192.0.2.0/24", c.Network.Edge)
+			}
+		}
+	}
 	if err := ValidateUpstreamProxy(c.Network, c.Proxy.Listen); err != nil {
 		return fmt.Errorf("network.upstream_proxy: %w", err)
+	}
+	if err := validateWarp(c.Network); err != nil {
+		return err
 	}
 	r := c.Routing
 	if err := routing.ValidateRegion(r.Region); err != nil {
@@ -728,6 +940,17 @@ func (c Config) Validate() error {
 	}
 	if err := routing.Validate(r.Block); err != nil {
 		return fmt.Errorf("routing.block: %w", err)
+	}
+	if err := routing.Validate(r.Warp); err != nil {
+		return fmt.Errorf("routing.warp: %w", err)
+	}
+	if err := routing.Validate(r.Proxy); err != nil {
+		return fmt.Errorf("routing.proxy: %w", err)
+	}
+	for _, name := range r.WarpServices {
+		if WarpServiceRules[name] == nil {
+			return fmt.Errorf("routing.warp_services: unknown service %q", name)
+		}
 	}
 	for field, u := range map[string]string{"routing.geosite_url": r.GeoSiteURL, "routing.geoip_url": r.GeoIPURL} {
 		if !strings.HasPrefix(strings.ToLower(u), "https://") {
@@ -949,4 +1172,77 @@ func (d *Duration) UnmarshalJSON(data []byte) error {
 	}
 	*d = Duration(parsed)
 	return nil
+}
+
+// warpWays are the names network.warp_way takes (evasion.Tunnels' names; a
+// build without one ignores it).
+var warpWays = []string{"sni", "plain", "fragment", "fragment-fine"}
+
+// WarpScans are the WARP engine's search modes network.warp_scan takes
+// (aether's --scan): the first gateway that answers; the fastest of a few;
+// whole ranges; only gateways measured to carry a tunnel; a real request
+// through each.
+var WarpScans = []string{"turbo", "balanced", "thorough", "verified", "ironclad"}
+
+// WarpFingerprints are the TLS fingerprints network.warp_fingerprint
+// takes besides the engine's own (warp.Fingerprints sets them).
+var WarpFingerprints = []string{"chrome", "firefox"}
+
+// WarpNoizes are the engine's noise profiles network.warp_noize takes
+// (aether's --noize).
+var WarpNoizes = []string{"off", "light", "firewall", "balanced", "gfw", "aggressive"}
+
+// validateWarp checks the WARP engine's settings made by hand.
+func validateWarp(n Network) error {
+	if sni := strings.TrimSpace(n.WarpSNI); sni != "" && !HostName(sni) {
+		return fmt.Errorf("network.warp_sni: %q is not a host name such as chatgpt.com", n.WarpSNI)
+	}
+	switch n.WarpIP {
+	case "", "v4", "v6", "both":
+	default:
+		return fmt.Errorf("network.warp_ip: %q is not v4, v6, or both", n.WarpIP)
+	}
+	if e := strings.TrimSpace(n.WarpEndpoint); e != "" {
+		if _, err := netip.ParseAddrPort(e); err != nil {
+			return fmt.Errorf("network.warp_endpoint: %q is not an IP and port such as 162.159.198.1:443", n.WarpEndpoint)
+		}
+	}
+	if n.WarpWay != "" && !slices.Contains(warpWays, n.WarpWay) {
+		return fmt.Errorf("network.warp_way: %q is not one of %s", n.WarpWay, strings.Join(warpWays, ", "))
+	}
+	if n.WarpScan != "" && !slices.Contains(WarpScans, n.WarpScan) {
+		return fmt.Errorf("network.warp_scan: %q is not one of %s", n.WarpScan, strings.Join(WarpScans, ", "))
+	}
+	if n.WarpMTU != 0 && (n.WarpMTU < 576 || n.WarpMTU > 1500) {
+		return fmt.Errorf("network.warp_mtu: %d is not from 576 to 1500", n.WarpMTU)
+	}
+	if n.WarpTransport != "" && n.WarpTransport != "h3" {
+		return fmt.Errorf("network.warp_transport: %q is not h3 (or empty for HTTP/2)", n.WarpTransport)
+	}
+	if n.WarpNoize != "" && !slices.Contains(WarpNoizes, n.WarpNoize) {
+		return fmt.Errorf("network.warp_noize: %q is not one of %s", n.WarpNoize, strings.Join(WarpNoizes, ", "))
+	}
+	if n.WarpFingerprint != "" && !slices.Contains(WarpFingerprints, n.WarpFingerprint) {
+		return fmt.Errorf("network.warp_fingerprint: %q is not one of %s", n.WarpFingerprint, strings.Join(WarpFingerprints, ", "))
+	}
+	return nil
+}
+
+// HostName reports whether s is a DNS name of two labels at least, letters,
+// digits, and hyphens.
+func HostName(s string) bool {
+	if len(s) > 253 || !strings.Contains(s, ".") {
+		return false
+	}
+	for _, label := range strings.Split(s, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }

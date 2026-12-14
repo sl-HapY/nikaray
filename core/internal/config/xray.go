@@ -38,9 +38,10 @@ type Xray struct {
 	FragmentInterval   string `json:"fragment_interval"`
 	DomainStrategy     string `json:"domain_strategy"`
 	DNSMode            string `json:"dns_mode"`
-	LogLevel           string `json:"log_level"`
-	SubAutoUpdateHours int    `json:"sub_auto_update_hours"`
-	SubUserAgent       string `json:"sub_user_agent"`
+	LogLevel             string `json:"log_level"`
+	SubAutoUpdateHours   int    `json:"sub_auto_update_hours"`
+	SubAutoUpdateMinutes int    `json:"sub_auto_update_minutes"`
+	SubUserAgent         string `json:"sub_user_agent"`
 }
 
 // DefaultXray returns the default Xray configuration.
@@ -61,9 +62,23 @@ func DefaultXray() Xray {
 		FragmentInterval:   "10-20",
 		DomainStrategy:     "IPIfNonMatch",
 		DNSMode:            "xray",
-		LogLevel:           "warning",
-		SubAutoUpdateHours: 24,
+		LogLevel:             "warning",
+		SubAutoUpdateHours:   24,
+		SubAutoUpdateMinutes: 1440,
 	}
+}
+
+// EffectiveSubAutoUpdateMinutes returns the subscription auto-update interval
+// in minutes (0 means disabled), preferring SubAutoUpdateMinutes when set and
+// falling back to SubAutoUpdateHours * 60 for older configs.
+func (x Xray) EffectiveSubAutoUpdateMinutes() int {
+	if x.SubAutoUpdateMinutes > 0 {
+		return x.SubAutoUpdateMinutes
+	}
+	if x.SubAutoUpdateHours > 0 {
+		return x.SubAutoUpdateHours * 60
+	}
+	return 0
 }
 
 func validateEngineMode(mode string) error {
@@ -146,6 +161,9 @@ func (x Xray) validate() error {
 	}
 	if x.SubAutoUpdateHours < 0 {
 		return fmt.Errorf("xray.sub_auto_update_hours must not be negative")
+	}
+	if x.SubAutoUpdateMinutes != 0 && (x.SubAutoUpdateMinutes < 5 || x.SubAutoUpdateMinutes > 1440) {
+		return fmt.Errorf("xray.sub_auto_update_minutes must be 0 or between 5 and 1440")
 	}
 	return nil
 }

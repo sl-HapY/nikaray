@@ -198,6 +198,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get statusNeedsSignIn => '需要登录';
 
   @override
+  String get statusRefused => '被拒绝';
+
+  @override
   String get statusReserved => '备用';
 
   @override
@@ -250,7 +253,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get reasonNotEntitled => 'Mozilla 拒绝了此账户；稍后会重试。';
+  String get reasonNotEntitled =>
+      'Mozilla 拒绝了此账户。请重新登录该账户；如果仍被拒绝，说明 Mozilla 不为此账户提供 VPN（通常是临时邮箱注册的账户），请添加其他账户。';
 
   @override
   String get more => '更多';
@@ -406,6 +410,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get signInNetwork => '无法连接 Mozilla。请检查网络后重试。';
+
+  @override
+  String get signInDns => 'DNS 没有响应。请在设置中打开系统 DNS，或重置设置。';
 
   @override
   String get coreConnecting => '正在连接核心…';
@@ -681,6 +688,85 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noAnswer => '无响应';
 
   @override
+  String get noLocationAnswered => '没有服务器响应；此网络屏蔽了服务器。请在设置中开启 WARP，让应用通过它测试。';
+
+  @override
+  String get noLocationAnsweredWarp => '没有服务器响应，即使通过 WARP 也没有。请换一个网络试试。';
+
+  @override
+  String get noLocationAnsweredPlain => '没有服务器响应。请换一个网络试试。';
+
+  @override
+  String get noLocationAnsweredWarpLater => '没有服务器响应。WARP 仍在寻找线路，请稍后再测试。';
+
+  @override
+  String get dataUsage => '流量统计';
+
+  @override
+  String get usageToday => '今天';
+
+  @override
+  String get usageYesterday => '昨天';
+
+  @override
+  String get usageNone => '尚无使用记录。';
+
+  @override
+  String get usageDown => '下载';
+
+  @override
+  String get usageUp => '上传';
+
+  @override
+  String get usageVpn => 'VPN 流量';
+
+  @override
+  String get usageDirect => '直连流量';
+
+  @override
+  String get usageReset => '重置流量统计';
+
+  @override
+  String get usageResetTitle => '重置流量统计';
+
+  @override
+  String get usageResetBody => '所有日期的流量统计都将被删除，且无法恢复。';
+
+  @override
+  String get usageResetConfirm => '重置';
+
+  @override
+  String get usageTotal => '合计';
+
+  @override
+  String get usageAll => '全部';
+
+  @override
+  String get usageWeek => '最近 7 天';
+
+  @override
+  String get usageMonth => '最近 30 天';
+
+  @override
+  String usagePage(int page, int pages) {
+    return '第 $page 页，共 $pages 页';
+  }
+
+  @override
+  String get usageNewer => '较新的日期';
+
+  @override
+  String get usageOlder => '较早的日期';
+
+  @override
+  String delayProgress(int done, int total) {
+    return '已测试 $done/$total';
+  }
+
+  @override
+  String get stopDelayTest => '停止';
+
+  @override
   String testedAgo(String ago) {
     return '$ago测试';
   }
@@ -838,8 +924,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get directRules => '直连';
 
   @override
-  String get directRulesHint =>
-      '此列表中的网站和地址不经过 VPN，直接通过你自己的网络打开。所选国家的规则已在此处：可以添加、修改或删除。选择其他国家会替换为该国的规则。';
+  String get directRulesHint => '此列表中的网站和地址不经 VPN，直接通过你自己的网络打开。';
 
   @override
   String get restoreRegionRules => '恢复该国家的默认规则';
@@ -848,8 +933,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blockRules => '拦截';
 
   @override
-  String get blockRulesHint =>
-      '此列表中的网站和地址完全无法打开，无论直连还是通过 VPN：适用于广告或你永远不想访问的网站。';
+  String get blockRulesHint => '此列表中的网站和地址会被拦截：例如广告，或你永远不想打开的网站。';
+
+  @override
+  String get proxyRules => '始终走代理';
+
+  @override
+  String get proxyRulesHint => '此列表中的网站和地址始终走代理，即使直连或拦截列表中也有它们。';
 
   @override
   String get rulesTitle => '规则';
@@ -862,6 +952,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get routingLists => 'Geo 文件';
+
+  @override
+  String routingMissingTags(String rules) {
+    return '已跳过，因为列表中没有该标签：$rules。其他列表来源可能有。';
+  }
+
+  @override
+  String get listSourceNoIranTitle => '这些列表对伊朗不完整';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return '$source 没有伊朗网站的列表，所以这些网站经 VPN。对伊朗来说，$better 更好。';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => '仍然使用';
 
   @override
   String get listSource => '列表来源';
@@ -971,7 +1077,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get upstreamProxyOn => '上游代理已开启';
 
   @override
-  String get upstreamProxyAddress => 'SOCKS5 代理地址';
+  String get upstreamProxyAddress => '代理地址';
 
   @override
   String get upstreamProxyPort => '端口';
@@ -1040,7 +1146,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get showAppModeSwitch => '快速切换 VPN 模式';
 
   @override
-  String get liveTraffic => '实时流量';
+  String get liveTraffic => '实时速度';
 
   @override
   String get totalTraffic => '总流量';
@@ -1146,6 +1252,16 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String updateRolledBack(String version) {
     return '更新到版本 $version 未能完成，应用已恢复到之前的版本。';
+  }
+
+  @override
+  String updateDenied(String version) {
+    return '系统不允许应用替换其文件，因此版本 $version 未安装。请下载并手动安装。';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'macOS 不允许应用自行更新到版本 $version。请在System Settings › Privacy & Security › App Management中允许 Arman VPN，或下载新版本。';
   }
 
   @override
@@ -1364,8 +1480,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modeSelectedAppsHint => '仅选定的应用';
 
   @override
-  String selectedAppsCount(String count) {
-    return '选定的应用  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个应用走 VPN',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个应用直连',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1598,13 +1729,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get programFiles => '程序';
 
   @override
-  String get tunProgramAll => '全部流量';
+  String get tunProgramAll => '全部流量直连';
 
   @override
   String get tunProgramAllHint => '整个程序直连。';
 
   @override
-  String get tunProgramUdp => '仅 UDP';
+  String get tunProgramUdp => '仅 UDP 直连';
 
   @override
   String get tunProgramUdpHint => '仅其 UDP 直连；其余流量走 VPN。';
@@ -1615,6 +1746,16 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return '$program 的 UDP 流量无法经过 VPN。';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return '上游代理 $address 在这台电脑上，但未找到它的程序。请把它加入“绕过 VPN 的程序”（设置，TUN），否则它的连接会循环回到 VPN。';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return '上游代理 $address 在这台电脑上，在 TUN 模式下它的连接会循环回到 VPN。请使用系统代理模式，或其他设备上的代理。';
   }
 
   @override
@@ -1987,6 +2128,193 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get xrayFreeEmpty => 'No free configs found in configs.json yet.';
+
+  @override
+  String get warp => 'WARP';
+
+  @override
+  String get warpHint => '当您的网络屏蔽 Mozilla 时，连接将经由 Cloudflare 的 WARP。';
+
+  @override
+  String get warpUnavailable => '此版本不包含 WARP。';
+
+  @override
+  String get warpServer => 'WARP 服务器';
+
+  @override
+  String get warpSitesSee => '网站看到的';
+
+  @override
+  String get warpLog => 'WARP 日志';
+
+  @override
+  String get warpHelped => '已通过 WARP 连接';
+
+  @override
+  String get warpNetwork => '您的网络';
+
+  @override
+  String get warpTest => '测试 WARP';
+
+  @override
+  String get warpTesting => '正在测试…';
+
+  @override
+  String get warpTestFailed => '不可用';
+
+  @override
+  String get connRouteWarp => 'WARP';
+
+  @override
+  String get warpExit => 'WARP 自身的出口';
+
+  @override
+  String get warpLogCopy => '复制日志';
+
+  @override
+  String get warpLogClear => '清除日志';
+
+  @override
+  String get warpPath => '连接路径';
+
+  @override
+  String get warpOnlyWarnTitle => '仅使用 WARP？';
+
+  @override
+  String get warpOnlyWarn => '将不使用 Mozilla，所有连接都经过 WARP。确定吗？';
+
+  @override
+  String get warpOnlyConfirm => '开启';
+
+  @override
+  String get warpAdvanced => 'WARP 设置';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => '请输入域名，例如 chatgpt.com';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid => '请输入 IP 和端口，例如 162.159.198.1:443';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => '推荐名称';
+
+  @override
+  String get warpSniInUse => '正在使用';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => '576 到 1500 之间的数字';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => '仅限 HTTP/3';
+
+  @override
+  String get warpServices => '经 WARP 的应用';
+
+  @override
+  String get warpServicesHint =>
+      '你在这里选择或添加的一切都经 WARP 而不是 Mozilla。WARP 未连接时，经 Mozilla。';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => '其他网站';
+
+  @override
+  String get warpRulesHint => '域名或 IP，每行一个';
+
+  @override
+  String get warpOtherPorts => 'Mozilla 不支持的端口';
+
+  @override
+  String get warpOtherPortsHint => '这些端口上的 TCP 和 UDP 流量经 WARP。';
+
+  @override
+  String get failWarp => 'WARP 正在寻找连接途径。请稍候。';
+
+  @override
+  String get upstreamProxyTest => '测试';
+
+  @override
+  String get upstreamProxyWorks => '代理可用';
+
+  @override
+  String get upstreamProxyNoAnswer => '通过此代理没有收到任何回应。请检查地址、端口和登录信息。';
+
+  @override
+  String get warpMode => 'WARP 模式';
+
+  @override
+  String get warpModeAuto => '自动';
+
+  @override
+  String get warpModeAutoHint => '先直接连接 Mozilla，不行再通过 WARP。';
+
+  @override
+  String get warpModeAlways => '始终通过 WARP';
+
+  @override
+  String get warpModeAlwaysHint => '与 Mozilla 的连接始终经过 WARP。';
+
+  @override
+  String get warpModeOnly => '仅 WARP';
+
+  @override
+  String get warpModeOnlyHint => '跳过 Mozilla，所有流量都经过 WARP。';
+
+  @override
+  String get warpModeOff => '关闭';
+
+  @override
+  String get warpModeOffHint => '不使用 WARP。';
+
+  @override
+  String get failWarpGaveUp => 'WARP 无法连接。请重试。';
+
+  @override
+  String get resetSettings => '重置设置';
+
+  @override
+  String get resetSettingsText => '确定要恢复为默认设置吗？';
+
+  @override
+  String get reset => '重置';
+
+  @override
+  String get resetSettingsDone => '设置已重置';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -2181,6 +2509,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get statusNeedsSignIn => '需要登入';
 
   @override
+  String get statusRefused => '被拒絕';
+
+  @override
   String get statusReserved => '已保留';
 
   @override
@@ -2233,7 +2564,8 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get reasonNotEntitled => 'Mozilla 拒絕了此帳號；稍後會重試。';
+  String get reasonNotEntitled =>
+      'Mozilla 拒絕了此帳戶。請重新登入該帳戶；如果仍被拒絕，表示 Mozilla 不為此帳戶提供 VPN（通常是臨時信箱註冊的帳戶），請新增其他帳戶。';
 
   @override
   String get more => '更多';
@@ -2389,6 +2721,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get signInNetwork => '無法連線到 Mozilla。請檢查網路後再試。';
+
+  @override
+  String get signInDns => 'DNS 沒有回應。請在設定中開啟系統 DNS，或重設設定。';
 
   @override
   String get coreConnecting => '正在連線到核心…';
@@ -2664,6 +2999,85 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get noAnswer => '無回應';
 
   @override
+  String get noLocationAnswered => '沒有伺服器回應；此網路封鎖了伺服器。請在設定中開啟 WARP，讓應用程式透過它測試。';
+
+  @override
+  String get noLocationAnsweredWarp => '沒有伺服器回應，即使透過 WARP 也沒有。請換一個網路試試。';
+
+  @override
+  String get noLocationAnsweredPlain => '沒有伺服器回應。請換一個網路試試。';
+
+  @override
+  String get noLocationAnsweredWarpLater => '沒有伺服器回應。WARP 仍在尋找線路，請稍後再測試。';
+
+  @override
+  String get dataUsage => '流量統計';
+
+  @override
+  String get usageToday => '今天';
+
+  @override
+  String get usageYesterday => '昨天';
+
+  @override
+  String get usageNone => '尚無使用紀錄。';
+
+  @override
+  String get usageDown => '下載';
+
+  @override
+  String get usageUp => '上傳';
+
+  @override
+  String get usageVpn => 'VPN 流量';
+
+  @override
+  String get usageDirect => '直連流量';
+
+  @override
+  String get usageReset => '重設流量統計';
+
+  @override
+  String get usageResetTitle => '重設流量統計';
+
+  @override
+  String get usageResetBody => '所有日期的流量統計都將被刪除，且無法復原。';
+
+  @override
+  String get usageResetConfirm => '重設';
+
+  @override
+  String get usageTotal => '合計';
+
+  @override
+  String get usageAll => '全部';
+
+  @override
+  String get usageWeek => '最近 7 天';
+
+  @override
+  String get usageMonth => '最近 30 天';
+
+  @override
+  String usagePage(int page, int pages) {
+    return '第 $page 頁，共 $pages 頁';
+  }
+
+  @override
+  String get usageNewer => '較新的日期';
+
+  @override
+  String get usageOlder => '較早的日期';
+
+  @override
+  String delayProgress(int done, int total) {
+    return '已測試 $done/$total';
+  }
+
+  @override
+  String get stopDelayTest => '停止';
+
+  @override
   String testedAgo(String ago) {
     return '測試於 $ago';
   }
@@ -2821,8 +3235,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get directRules => '直接連線';
 
   @override
-  String get directRulesHint =>
-      '此清單中的網站和位址不經過 VPN，直接透過你自己的網路開啟。所選國家的規則已在此處：可以新增、修改或刪除。選擇其他國家會換成該國的規則。';
+  String get directRulesHint => '此清單中的網站和位址不經 VPN，直接透過你自己的網路開啟。';
 
   @override
   String get restoreRegionRules => '還原該地區的規則';
@@ -2831,7 +3244,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get blockRules => '封鎖';
 
   @override
-  String get blockRulesHint => '此清單中的網站和位址完全無法開啟，無論直連或透過 VPN：適用於廣告或你永遠不想連上的網站。';
+  String get blockRulesHint => '此清單中的網站和位址會被封鎖：例如廣告，或你永遠不想開啟的網站。';
+
+  @override
+  String get proxyRules => '一律走代理';
+
+  @override
+  String get proxyRulesHint => '此清單中的網站和位址一律走代理，即使直接連線或封鎖清單中也有它們。';
 
   @override
   String get rulesTitle => '規則';
@@ -2844,6 +3263,22 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get routingLists => 'Geo 檔案';
+
+  @override
+  String routingMissingTags(String rules) {
+    return '已略過，因為清單中沒有該標籤：$rules。其他清單來源可能有。';
+  }
+
+  @override
+  String get listSourceNoIranTitle => '這些清單對伊朗不完整';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return '$source 沒有伊朗網站的清單，所以這些網站經 VPN。對伊朗來說，$better 更好。';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => '仍然使用';
 
   @override
   String get listSource => '清單來源';
@@ -2953,7 +3388,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get upstreamProxyOn => '上游代理已開啟';
 
   @override
-  String get upstreamProxyAddress => 'SOCKS5 代理位址';
+  String get upstreamProxyAddress => '代理位址';
 
   @override
   String get upstreamProxyPort => '連接埠';
@@ -3022,7 +3457,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get showAppModeSwitch => '快速切換 VPN 模式';
 
   @override
-  String get liveTraffic => '即時流量';
+  String get liveTraffic => '即時速度';
 
   @override
   String get totalTraffic => '總流量';
@@ -3128,6 +3563,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String updateRolledBack(String version) {
     return '更新至版本 $version 未能完成，應用程式已恢復為先前的版本。';
+  }
+
+  @override
+  String updateDenied(String version) {
+    return '系統不允許應用程式替換其檔案，因此版本 $version 未安裝。請下載並手動安裝。';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'macOS 不允許應用程式自行更新至版本 $version。請在System Settings › Privacy & Security › App Management中允許 Arman VPN，或下載新版本。';
   }
 
   @override
@@ -3346,8 +3791,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get modeSelectedAppsHint => '僅選取的應用程式';
 
   @override
-  String selectedAppsCount(String count) {
-    return '選取的應用程式  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個應用程式走 VPN',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個應用程式直連',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -3583,13 +4043,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get programFiles => '程式';
 
   @override
-  String get tunProgramAll => '全部流量';
+  String get tunProgramAll => '全部流量直連';
 
   @override
   String get tunProgramAllHint => '整個程式直接連線。';
 
   @override
-  String get tunProgramUdp => '僅 UDP';
+  String get tunProgramUdp => '僅 UDP 直連';
 
   @override
   String get tunProgramUdpHint => '僅其 UDP 直接連線；其餘流量經過 VPN。';
@@ -3600,6 +4060,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String udpNoticeBody(String program) {
     return '$program 的 UDP 流量無法經過 VPN。';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return '上游代理 $address 在這台電腦上，但找不到它的程式。請把它加入「繞過 VPN 的程式」（設定，TUN），否則它的連線會循環回到 VPN。';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return '上游代理 $address 在這台電腦上，在 TUN 模式下它的連線會循環回到 VPN。請使用系統代理模式，或其他裝置上的代理。';
   }
 
   @override
@@ -3694,4 +4164,191 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get relayTestInterrupted => '測試在收到完整結果前結束。';
+
+  @override
+  String get warp => 'WARP';
+
+  @override
+  String get warpHint => '當您的網路封鎖 Mozilla 時，連線將經由 Cloudflare 的 WARP。';
+
+  @override
+  String get warpUnavailable => '此版本不包含 WARP。';
+
+  @override
+  String get warpServer => 'WARP 伺服器';
+
+  @override
+  String get warpSitesSee => '網站看到的';
+
+  @override
+  String get warpLog => 'WARP 記錄';
+
+  @override
+  String get warpHelped => '已透過 WARP 連線';
+
+  @override
+  String get warpNetwork => '您的網路';
+
+  @override
+  String get warpTest => '測試 WARP';
+
+  @override
+  String get warpTesting => '正在測試…';
+
+  @override
+  String get warpTestFailed => '不可用';
+
+  @override
+  String get connRouteWarp => 'WARP';
+
+  @override
+  String get warpExit => 'WARP 自身的出口';
+
+  @override
+  String get warpLogCopy => '複製記錄';
+
+  @override
+  String get warpLogClear => '清除記錄';
+
+  @override
+  String get warpPath => '連線路徑';
+
+  @override
+  String get warpOnlyWarnTitle => '僅使用 WARP？';
+
+  @override
+  String get warpOnlyWarn => '將不使用 Mozilla，所有連線都經過 WARP。確定嗎？';
+
+  @override
+  String get warpOnlyConfirm => '開啟';
+
+  @override
+  String get warpAdvanced => 'WARP 設定';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => '請輸入網域，例如 chatgpt.com';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid => '請輸入 IP 和連接埠，例如 162.159.198.1:443';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => '建議名稱';
+
+  @override
+  String get warpSniInUse => '正在使用';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => '576 到 1500 之間的數字';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => '僅限 HTTP/3';
+
+  @override
+  String get warpServices => '經 WARP 的應用程式';
+
+  @override
+  String get warpServicesHint =>
+      '你在這裡選取或新增的一切都經 WARP 而不是 Mozilla。WARP 未連線時，經 Mozilla。';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => '其他網站';
+
+  @override
+  String get warpRulesHint => '網域或 IP，每行一個';
+
+  @override
+  String get warpOtherPorts => 'Mozilla 不支援的連接埠';
+
+  @override
+  String get warpOtherPortsHint => '這些連接埠上的 TCP 和 UDP 流量經 WARP。';
+
+  @override
+  String get failWarp => 'WARP 正在尋找連線途徑。請稍候。';
+
+  @override
+  String get upstreamProxyTest => '測試';
+
+  @override
+  String get upstreamProxyWorks => '代理可用';
+
+  @override
+  String get upstreamProxyNoAnswer => '透過此代理沒有收到任何回應。請檢查位址、連接埠和登入資訊。';
+
+  @override
+  String get warpMode => 'WARP 模式';
+
+  @override
+  String get warpModeAuto => '自動';
+
+  @override
+  String get warpModeAutoHint => '先直接連線 Mozilla，不行再透過 WARP。';
+
+  @override
+  String get warpModeAlways => '始終透過 WARP';
+
+  @override
+  String get warpModeAlwaysHint => '與 Mozilla 的連線始終經過 WARP。';
+
+  @override
+  String get warpModeOnly => '僅 WARP';
+
+  @override
+  String get warpModeOnlyHint => '跳過 Mozilla，所有流量都經過 WARP。';
+
+  @override
+  String get warpModeOff => '關閉';
+
+  @override
+  String get warpModeOffHint => '不使用 WARP。';
+
+  @override
+  String get failWarpGaveUp => 'WARP 無法連線。請重試。';
+
+  @override
+  String get resetSettings => '重設設定';
+
+  @override
+  String get resetSettingsText => '確定要恢復為預設設定嗎？';
+
+  @override
+  String get reset => '重設';
+
+  @override
+  String get resetSettingsDone => '設定已重設';
 }

@@ -34,10 +34,15 @@ type release struct {
 	version string
 	files   map[string][]byte
 	priv    ed25519.PrivateKey
+	// signedAs is the version its checksum list names: "" for its own,
+	// "-" for none, as in releases before 1.0.15.
+	signedAs string
 }
 
-// newRelease makes a signed release of version v with its zip and a Setup
-// (which updates never use), and makes the build's key the release's.
+// newRelease makes a signed release of version v, as the release job makes
+// it: its package and a Setup (which updates never use) under their fixed
+// names, and the version in its checksum list. It makes the build's key
+// the release's.
 func newRelease(t *testing.T, v string) *release {
 	t.Helper()
 	pub, priv, _ := ed25519.GenerateKey(nil)
@@ -45,7 +50,7 @@ func newRelease(t *testing.T, v string) *release {
 	signing.Key = base64.StdEncoding.EncodeToString(pub)
 	t.Cleanup(func() { signing.Key = old })
 	r := &release{version: v, priv: priv, files: map[string][]byte{
-		AssetName(v): appZip(t, map[string]string{
+		PackageFile(): appZip(t, map[string]string{
 			"Arman VPN/arman-vpn.exe":              "app " + v,
 			"Arman VPN/flutter_windows.dll":        "flutter " + v,
 			"Arman VPN/data/app.so":                "assets " + v,
@@ -53,13 +58,14 @@ func newRelease(t *testing.T, v string) *release {
 			"Arman VPN/core/arman-vpn-tun.exe":     "tun " + v,
 			"Arman VPN/core/arman-vpn-tun.exe.sig": "sig " + v,
 		}),
-		"Arman-VPN-" + v + "-Windows-Setup-x64.exe": []byte("MZ setup " + v),
+		"Arman-VPN-Windows-Setup-x64.exe": []byte("MZ setup " + v),
 	}}
 	r.sign()
 	return r
 }
 
-// sign writes the release's SHA256SUMS.txt and its signature.
+// sign writes the release's SHA256SUMS.txt, with the version it names
+// (signedAs), and its signature.
 func (r *release) sign() {
 	var sums strings.Builder
 	for name, data := range r.files {
@@ -68,6 +74,13 @@ func (r *release) sign() {
 		}
 		sum := sha256.Sum256(data)
 		fmt.Fprintf(&sums, "%s  %s\n", hex.EncodeToString(sum[:]), name)
+	}
+	switch r.signedAs {
+	case "":
+		sums.WriteString(versionPrefix + r.version + "\n")
+	case "-":
+	default:
+		sums.WriteString(versionPrefix + r.signedAs + "\n")
 	}
 	r.files[SumsFile] = []byte(sums.String())
 	r.files[SigFile] = []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(r.priv, r.files[SumsFile])) + "\n")
@@ -188,7 +201,7 @@ func TestPortableAndInstalledCopiesDownloadTheZip(t *testing.T) {
 		if s.State != StateReady || s.Version != "1.2.3" || s.Error != "" {
 			t.Fatalf("installed=%v: %+v", installed, s)
 		}
-		name := AssetName("1.2.3")
+		name := PackageFile()
 		if got := read(t, filepath.Join(dataDir, "update", "1.2.3", name)); got != string(r.files[name]) {
 			t.Fatalf("installed=%v: the package is %q", installed, got)
 		}
@@ -215,10 +228,10 @@ func TestAReleaseThatDoesNotCheckOutIsNotKept(t *testing.T) {
 			r.files[SumsFile] = append(r.files[SumsFile], "00  extra\n"...)
 		},
 		"a changed package": func(r *release) {
-			r.files[AssetName("1.2.3")] = []byte("something else")
+			r.files[PackageFile()] = []byte("something else")
 		},
 		"no signature": func(r *release) { delete(r.files, SigFile) },
-		"no package":   func(r *release) { delete(r.files, AssetName("1.2.3")) },
+		"no package":   func(r *release) { delete(r.files, PackageFile()) },
 	} {
 		r := newRelease(t, "1.2.3")
 		spoil(r)
@@ -239,21 +252,43 @@ func TestAReleaseThatDoesNotCheckOutIsNotKept(t *testing.T) {
 }
 
 // A download that stops receiving data ends after stallTimeout instead of
-// waiting for the whole download's timeout.
-func TestAStalledDownloadFails(t *testing.T) {
+// waiting for the whole download's timeout, and keeps what it got: the next
+// try goes on from there (a Range request), also after a restart, and a
+// server that starts over instead is followed.
+func TestAStalledDownloadFailsAndGoesOnLater(t *testing.T) {
 	r := newRelease(t, "1.2.3")
 	prefix := "/releases/download/v1.2.3/"
 	release := make(chan struct{})
+	var mu sync.Mutex
+	stall, ignoreRange := true, false
+	var ranges []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		name := strings.TrimPrefix(req.URL.Path, prefix)
-		if name != AssetName("1.2.3") {
+		if name != PackageFile() {
 			w.Write(r.files[name])
 			return
 		}
-		w.Header().Set("Content-Length", fmt.Sprint(len(r.files[name])))
-		w.Write(r.files[name][:10])
-		w.(http.Flusher).Flush()
-		<-release
+		data := r.files[name]
+		mu.Lock()
+		stalling, ignore := stall, ignoreRange
+		stall = false
+		ranges = append(ranges, req.Header.Get("Range"))
+		mu.Unlock()
+		if stalling {
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+			w.Write(data[:10])
+			w.(http.Flusher).Flush()
+			<-release
+			return
+		}
+		var from int
+		if _, err := fmt.Sscanf(req.Header.Get("Range"), "bytes=%d-", &from); err == nil && !ignore {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, len(data)-1, len(data)))
+			w.WriteHeader(http.StatusPartialContent)
+			w.Write(data[from:])
+			return
+		}
+		w.Write(data)
 	}))
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(release) })
@@ -273,8 +308,52 @@ func TestAStalledDownloadFails(t *testing.T) {
 	if time.Since(start) > 5*time.Second {
 		t.Fatalf("took %v", time.Since(start))
 	}
-	if _, err := os.Stat(filepath.Join(dataDir, "update", "1.2.3")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("the partial download was kept")
+	part := filepath.Join(dataDir, "update", "1.2.3", PackageFile()+".part")
+	if info, err := os.Stat(part); err != nil || info.Size() != 10 {
+		t.Fatalf("the partial download was not kept: %v", err)
+	}
+
+	// Started again (here after a restart): it goes on from byte 10.
+	m = newManager(appDir, dataDir)
+	if s := m.Status(); s.State != StateIdle {
+		t.Fatalf("a partial download after a restart: %+v", s)
+	}
+	if err := m.Download("1.2.3"); err != nil {
+		t.Fatal(err)
+	}
+	if s := waitState(t, m); s.State != StateReady {
+		t.Fatalf("going on: %+v", s)
+	}
+	mu.Lock()
+	if len(ranges) != 2 || ranges[0] != "" || ranges[1] != "bytes=10-" {
+		t.Fatalf("ranges %q", ranges)
+	}
+	mu.Unlock()
+	if _, err := os.Stat(part + partHashSuffix); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the part's checksum was left behind")
+	}
+	if _, err := m.checkPackage("1.2.3"); err != nil {
+		t.Fatal(err)
+	}
+
+	// A server that answers the whole file to a Range request is followed.
+	appDir, dataDir = appFolder(t, "1.0.0", false)
+	part = filepath.Join(dataDir, "update", "1.2.3", PackageFile()+".part")
+	if err := os.MkdirAll(filepath.Dir(part), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sums, _ := checkedHash(r.files[SumsFile], r.files[SigFile], PackageFile())
+	write(t, part, "garbage that is not the start")
+	write(t, part+partHashSuffix, sums)
+	mu.Lock()
+	ignoreRange, ranges = true, nil
+	mu.Unlock()
+	m = newManager(appDir, dataDir)
+	if err := m.Download("1.2.3"); err != nil {
+		t.Fatal(err)
+	}
+	if s := waitState(t, m); s.State != StateReady {
+		t.Fatalf("a server that ignores Range: %+v", s)
 	}
 }
 
@@ -295,7 +374,7 @@ func TestADownloadChangedOnDiskIsNotInstalled(t *testing.T) {
 	m := newManager(appDir, dataDir)
 	m.Download("1.2.3")
 	waitState(t, m)
-	write(t, filepath.Join(dataDir, "update", "1.2.3", AssetName("1.2.3")), "changed")
+	write(t, filepath.Join(dataDir, "update", "1.2.3", PackageFile()), "changed")
 	launchUpdater = func(string, string) error { t.Fatal("the updater started"); return nil }
 	t.Cleanup(func() { launchUpdater = startUpdater })
 	if err := m.Install(InstallRequest{Version: "1.2.3", PID: 1}); err == nil {
@@ -566,6 +645,13 @@ func TestSupportedNeedsAKeyAVersionAndTheApp(t *testing.T) {
 	want := platformSupported && (runtime.GOOS == "windows" || os.Geteuid() != 0)
 	if got := Supported(appDir, dataDir, "1.0.0"); (got == "") != want {
 		t.Errorf("got %q", got)
+	}
+	// A copy a .deb or .rpm installed is the package manager's to update.
+	if err := os.WriteFile(filepath.Join(appDir, packagedFile), []byte("deb\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := Supported(appDir, dataDir, "1.0.0"); got == "" {
+		t.Error("supported in a package's folder")
 	}
 }
 

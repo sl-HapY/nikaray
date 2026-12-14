@@ -517,11 +517,16 @@ func (s *dashboardServer) handleXrayProfilesCleanup(w http.ResponseWriter, r *ht
 
 func (s *dashboardServer) handleXraySubAdd(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name       string `json:"name"`
-		URL        string `json:"url"`
-		AutoUpdate bool   `json:"auto_update"`
+		Name              string `json:"name"`
+		URL               string `json:"url"`
+		AutoUpdate        bool   `json:"auto_update"`
+		AutoUpdateMinutes int    `json:"auto_update_minutes"`
 	}
 	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.AutoUpdateMinutes != 0 && (in.AutoUpdateMinutes < 5 || in.AutoUpdateMinutes > 1440) {
+		writeError(w, http.StatusBadRequest, "auto_update_minutes must be 0 or between 5 and 1440")
 		return
 	}
 	u := strings.TrimSpace(in.URL)
@@ -530,10 +535,11 @@ func (s *dashboardServer) handleXraySubAdd(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	sub, err := s.d.xrayStore.AddSubscription(xray.Subscription{
-		Name:       strings.TrimSpace(in.Name),
-		URL:        u,
-		Enabled:    true,
-		AutoUpdate: in.AutoUpdate,
+		Name:              strings.TrimSpace(in.Name),
+		URL:               u,
+		Enabled:           true,
+		AutoUpdate:        in.AutoUpdate,
+		AutoUpdateMinutes: in.AutoUpdateMinutes,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -562,13 +568,21 @@ func (s *dashboardServer) handleXraySubUpdateMeta(w http.ResponseWriter, r *http
 		return
 	}
 	var in struct {
-		Name       *string `json:"name"`
-		URL        *string `json:"url"`
-		Enabled    *bool   `json:"enabled"`
-		AutoUpdate *bool   `json:"auto_update"`
+		Name              *string `json:"name"`
+		URL               *string `json:"url"`
+		Enabled           *bool   `json:"enabled"`
+		AutoUpdate        *bool   `json:"auto_update"`
+		AutoUpdateMinutes *int    `json:"auto_update_minutes"`
 	}
 	if !readJSON(w, r, &in) {
 		return
+	}
+	if in.AutoUpdateMinutes != nil {
+		if *in.AutoUpdateMinutes != 0 && (*in.AutoUpdateMinutes < 5 || *in.AutoUpdateMinutes > 1440) {
+			writeError(w, http.StatusBadRequest, "auto_update_minutes must be 0 or between 5 and 1440")
+			return
+		}
+		sub.AutoUpdateMinutes = *in.AutoUpdateMinutes
 	}
 	if in.Name != nil && strings.TrimSpace(*in.Name) != "" {
 		sub.Name = strings.TrimSpace(*in.Name)
@@ -684,7 +698,7 @@ func (d *Daemon) refreshSubscription(ctx context.Context, id string) (xray.Subsc
 }
 
 func (d *Daemon) runXraySubUpdates() {
-	ticker := time.NewTicker(1 * time.Hour)
+	ticker := time.NewTicker(1 * time.Minute)
 	defer ticker.Stop()
 	for {
 		select {
@@ -692,16 +706,23 @@ func (d *Daemon) runXraySubUpdates() {
 			return
 		case <-ticker.C:
 		}
-		hours := d.config().Xray.SubAutoUpdateHours
-		if hours <= 0 || d.xrayStore == nil {
+		globalMinutes := d.config().Xray.EffectiveSubAutoUpdateMinutes()
+		if d.xrayStore == nil {
 			continue
 		}
-		interval := time.Duration(hours) * time.Hour
 		snap := d.xrayStore.Snapshot()
 		for _, sub := range snap.Subscriptions {
 			if !sub.Enabled || !sub.AutoUpdate {
 				continue
 			}
+			minutes := sub.AutoUpdateMinutes
+			if minutes <= 0 {
+				minutes = globalMinutes
+			}
+			if minutes <= 0 {
+				continue
+			}
+			interval := time.Duration(minutes) * time.Minute
 			if time.Since(sub.UpdatedAt) >= interval {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				_, _, _ = d.refreshSubscription(ctx, sub.ID)

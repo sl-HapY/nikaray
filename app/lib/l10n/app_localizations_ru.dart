@@ -204,6 +204,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get statusNeedsSignIn => 'Нужен вход';
 
   @override
+  String get statusRefused => 'Отклонён';
+
+  @override
   String get statusReserved => 'В резерве';
 
   @override
@@ -260,7 +263,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'Mozilla отклонила этот аккаунт; повторим позже.';
+      'Mozilla отклонила этот аккаунт. Войдите в него снова; если он снова будет отклонён, Mozilla не даёт этому аккаунту VPN (часто это аккаунт с временной почтой) — добавьте другой аккаунт.';
 
   @override
   String get more => 'Ещё';
@@ -422,6 +425,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get signInNetwork =>
       'Не удалось связаться с Mozilla. Проверьте интернет и попробуйте снова.';
+
+  @override
+  String get signInDns =>
+      'DNS не ответил. Включите системный DNS в настройках или сбросьте настройки.';
 
   @override
   String get coreConnecting => 'Подключение к ядру…';
@@ -703,6 +710,90 @@ class AppLocalizationsRu extends AppLocalizations {
   String get noAnswer => 'Нет ответа';
 
   @override
+  String get noLocationAnswered =>
+      'Ни один сервер не ответил: серверы заблокированы в этом интернете. Включите WARP в настройках, чтобы приложение проверило через него.';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'Ни один сервер не ответил, даже через WARP. Попробуйте другой интернет.';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'Ни один сервер не ответил. Попробуйте другой интернет.';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'Ни один сервер не ответил. WARP ещё ищет путь; проверьте снова чуть позже.';
+
+  @override
+  String get dataUsage => 'Расход трафика';
+
+  @override
+  String get usageToday => 'Сегодня';
+
+  @override
+  String get usageYesterday => 'Вчера';
+
+  @override
+  String get usageNone => 'Пока ничего не израсходовано.';
+
+  @override
+  String get usageDown => 'Загрузка';
+
+  @override
+  String get usageUp => 'Отправка';
+
+  @override
+  String get usageVpn => 'Трафик VPN';
+
+  @override
+  String get usageDirect => 'Прямой трафик';
+
+  @override
+  String get usageReset => 'Сбросить расход трафика';
+
+  @override
+  String get usageResetTitle => 'Сбросить расход трафика';
+
+  @override
+  String get usageResetBody =>
+      'Статистика расхода за все дни будет удалена без возможности восстановления.';
+
+  @override
+  String get usageResetConfirm => 'Сбросить';
+
+  @override
+  String get usageTotal => 'Всего';
+
+  @override
+  String get usageAll => 'Всё время';
+
+  @override
+  String get usageWeek => '7 дней';
+
+  @override
+  String get usageMonth => '30 дней';
+
+  @override
+  String usagePage(int page, int pages) {
+    return 'Страница $page из $pages';
+  }
+
+  @override
+  String get usageNewer => 'Более новые дни';
+
+  @override
+  String get usageOlder => 'Более старые дни';
+
+  @override
+  String delayProgress(int done, int total) {
+    return 'Проверено $done из $total';
+  }
+
+  @override
+  String get stopDelayTest => 'Остановить';
+
+  @override
   String testedAgo(String ago) {
     return 'Проверено $ago';
   }
@@ -869,7 +960,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'Сайты и адреса из этого списка открываются без VPN, напрямую через ваш интернет. Правила выбранной страны уже здесь: добавляйте, меняйте или удаляйте строки. Выбор другой страны заменит их её правилами.';
+      'Сайты и адреса из этого списка открываются без VPN, напрямую через ваш интернет.';
 
   @override
   String get restoreRegionRules => 'Вернуть правила страны';
@@ -879,7 +970,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'Сайты и адреса из этого списка не открываются вообще — ни напрямую, ни через VPN: для рекламы или сайтов, которые не должны открываться никогда.';
+      'Сайты и адреса из этого списка блокируются: например, реклама или сайты, которые вы никогда не хотите открывать.';
+
+  @override
+  String get proxyRules => 'Всегда через прокси';
+
+  @override
+  String get proxyRulesHint =>
+      'Сайты и адреса из этого списка всегда идут через прокси, даже если они есть и в списке «Напрямую» или «Блокировать».';
 
   @override
   String get rulesTitle => 'Правила';
@@ -892,6 +990,22 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get routingLists => 'Geo-файлы';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'Пропущены, так как в списках нет такого тега: $rules. Он может быть в другом источнике списков.';
+  }
+
+  @override
+  String get listSourceNoIranTitle => 'Эти списки неполны для Ирана';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return 'В $source нет списка сайтов Ирана, поэтому они идут через VPN. Для Ирана лучше $better.';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'Всё равно использовать';
 
   @override
   String get listSource => 'Источник списков';
@@ -1006,7 +1120,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get upstreamProxyOn => 'Вышестоящий прокси включён';
 
   @override
-  String get upstreamProxyAddress => 'Адрес прокси SOCKS5';
+  String get upstreamProxyAddress => 'Адрес прокси';
 
   @override
   String get upstreamProxyPort => 'Порт';
@@ -1078,7 +1192,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get showAppModeSwitch => 'Быстрое переключение режима VPN';
 
   @override
-  String get liveTraffic => 'Текущий трафик';
+  String get liveTraffic => 'Текущая скорость';
 
   @override
   String get totalTraffic => 'Всего трафика';
@@ -1186,6 +1300,16 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String updateRolledBack(String version) {
     return 'Обновление до версии $version не завершилось, поэтому приложение вернулось к предыдущей версии.';
+  }
+
+  @override
+  String updateDenied(String version) {
+    return 'Система не позволила приложению заменить свои файлы, поэтому версия $version не установлена. Скачайте её и установите вручную.';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'macOS не позволила приложению обновиться до версии $version. Разрешите Arman VPN в System Settings › Privacy & Security › App Management или скачайте новую версию.';
   }
 
   @override
@@ -1422,8 +1546,27 @@ class AppLocalizationsRu extends AppLocalizations {
   String get modeSelectedAppsHint => 'Только выбранные приложения';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'Выбранные приложения  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count приложений через VPN',
+      few: '$count приложения через VPN',
+      one: '$count приложение через VPN',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count приложений напрямую',
+      few: '$count приложения напрямую',
+      one: '$count приложение напрямую',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1676,13 +1819,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get programFiles => 'Программы';
 
   @override
-  String get tunProgramAll => 'Весь трафик';
+  String get tunProgramAll => 'Весь трафик напрямую';
 
   @override
   String get tunProgramAllHint => 'Вся программа подключается напрямую.';
 
   @override
-  String get tunProgramUdp => 'Только UDP';
+  String get tunProgramUdp => 'Только UDP напрямую';
 
   @override
   String get tunProgramUdpHint =>
@@ -1694,6 +1837,16 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return 'UDP-трафик программы $program не идёт через VPN.';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'Вышестоящий прокси $address работает на этом компьютере, но его программа не найдена. Добавьте её в «Программы в обход VPN» (Настройки, TUN), иначе его соединения возвращаются в VPN по кругу.';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'Вышестоящий прокси $address работает на этом компьютере, и в режиме TUN его соединения возвращаются в VPN по кругу. Используйте режим системного прокси или прокси на другом устройстве.';
   }
 
   @override
@@ -2068,4 +2221,201 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get xrayFreeEmpty => 'No free configs found in configs.json yet.';
+
+  @override
+  String get warp => 'WARP';
+
+  @override
+  String get warpHint =>
+      'Когда ваша сеть блокирует Mozilla, подключение идёт через WARP от Cloudflare.';
+
+  @override
+  String get warpUnavailable => 'WARP не входит в эту версию.';
+
+  @override
+  String get warpServer => 'Сервер WARP';
+
+  @override
+  String get warpSitesSee => 'Сайты видят';
+
+  @override
+  String get warpLog => 'Журнал WARP';
+
+  @override
+  String get warpHelped => 'Подключено через WARP';
+
+  @override
+  String get warpNetwork => 'Ваша сеть';
+
+  @override
+  String get warpTest => 'Проверить WARP';
+
+  @override
+  String get warpTesting => 'Проверка…';
+
+  @override
+  String get warpTestFailed => 'Не сработало';
+
+  @override
+  String get connRouteWarp => 'WARP';
+
+  @override
+  String get warpExit => 'Собственный выход WARP';
+
+  @override
+  String get warpLogCopy => 'Скопировать журнал';
+
+  @override
+  String get warpLogClear => 'Очистить журнал';
+
+  @override
+  String get warpPath => 'Путь подключения';
+
+  @override
+  String get warpOnlyWarnTitle => 'Использовать только WARP?';
+
+  @override
+  String get warpOnlyWarn =>
+      'Mozilla не будет использоваться, все подключения пойдут через WARP. Вы уверены?';
+
+  @override
+  String get warpOnlyConfirm => 'Включить';
+
+  @override
+  String get warpAdvanced => 'Настройки WARP';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'Введите домен, например chatgpt.com';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid =>
+      'Введите IP и порт, например 162.159.198.1:443';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'Предлагаемые имена';
+
+  @override
+  String get warpSniInUse => 'используется сейчас';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => 'Число от 576 до 1500';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'Только с HTTP/3';
+
+  @override
+  String get warpServices => 'Приложения через WARP';
+
+  @override
+  String get warpServicesHint =>
+      'Всё, что вы выберете или добавите здесь, идёт через WARP вместо Mozilla. Если WARP не подключён, идёт через Mozilla.';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => 'Другие сайты';
+
+  @override
+  String get warpRulesHint => 'Домены или IP, по одному в строке';
+
+  @override
+  String get warpOtherPorts => 'Порты, которые Mozilla не поддерживает';
+
+  @override
+  String get warpOtherPortsHint =>
+      'Трафик TCP и UDP на этих портах идёт через WARP.';
+
+  @override
+  String get failWarp => 'WARP ищет путь для подключения. Подождите.';
+
+  @override
+  String get upstreamProxyTest => 'Проверить';
+
+  @override
+  String get upstreamProxyWorks => 'Прокси работает';
+
+  @override
+  String get upstreamProxyNoAnswer =>
+      'Через этот прокси ответ не пришёл. Проверьте адрес, порт и логин.';
+
+  @override
+  String get warpMode => 'Режим WARP';
+
+  @override
+  String get warpModeAuto => 'Автоматически';
+
+  @override
+  String get warpModeAutoHint =>
+      'Сначала подключается к Mozilla напрямую, а если не выходит — через WARP.';
+
+  @override
+  String get warpModeAlways => 'Всегда через WARP';
+
+  @override
+  String get warpModeAlwaysHint =>
+      'Подключение к Mozilla всегда идёт через WARP.';
+
+  @override
+  String get warpModeOnly => 'Только WARP';
+
+  @override
+  String get warpModeOnlyHint =>
+      'Mozilla не используется, всё идёт через WARP.';
+
+  @override
+  String get warpModeOff => 'Выключено';
+
+  @override
+  String get warpModeOffHint => 'WARP не используется.';
+
+  @override
+  String get failWarpGaveUp =>
+      'WARP не удалось подключиться. Попробуйте ещё раз.';
+
+  @override
+  String get resetSettings => 'Сбросить настройки';
+
+  @override
+  String get resetSettingsText =>
+      'Вы уверены, что хотите вернуться к настройкам по умолчанию?';
+
+  @override
+  String get reset => 'Сбросить';
+
+  @override
+  String get resetSettingsDone => 'Настройки сброшены';
 }

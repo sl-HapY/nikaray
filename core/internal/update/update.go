@@ -57,6 +57,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -81,18 +82,25 @@ const (
 	SigFile  = SumsFile + ".sig"
 )
 
-// appPackage is how the app comes in a release: the file of a version, the
-// app and its core inside it (relative to the app's folder, with "/"), and
-// how the file unpacks.
+// appPackage is how the app comes in a release: the file of a version
+// under its versioned and its fixed name, the app and its core inside it
+// (relative to the app's folder, with "/"), and how the file unpacks.
 type appPackage struct {
 	name      func(v string) string
+	file      string
 	app, core string
 	unpack    func(file, dir string) error
+	// appDir, when set, is the app's folder for the core at exe instead
+	// of the folder that holds core (the AppImage's: the file's folder).
+	appDir func(exe string) string
+	// image is the AppImage file, for the AppImage's package.
+	image string
 }
 
 // windowsPackage is the Windows app's zip.
 var windowsPackage = appPackage{
 	name:   func(v string) string { return "Arman-VPN-" + v + "-Windows-x64.zip" },
+	file:   "Arman-VPN-Windows-x64.zip",
 	app:    "arman-vpn.exe",
 	core:   "core/arman-vpn-core.exe",
 	unpack: unzip,
@@ -106,6 +114,9 @@ var thePackage = windowsPackage
 // the package's core (core/ on Windows and Linux, Contents/MacOS in the
 // macOS bundle, whose folder is the bundle).
 func AppDir(exe string) string {
+	if thePackage.appDir != nil {
+		return thePackage.appDir(exe)
+	}
 	dir := exe
 	for range strings.Split(thePackage.core, "/") {
 		dir = filepath.Dir(dir)
@@ -136,8 +147,14 @@ const (
 	packageTimeout = 20 * time.Minute
 )
 
-// AssetName is the release's file of version v for this system.
+// AssetName is the release's file of version v for this system under its
+// versioned name, which releases up to 1.0.22 carry and whose signed
+// checksum lists bind a package to its version by this name.
 func AssetName(v string) string { return thePackage.name(v) }
+
+// PackageFile is this system's release file under its fixed name, the one
+// every release carries (and the only one after 1.0.22).
+func PackageFile() string { return thePackage.file }
 
 // Status is the update's state, for the app (GET /api/status, "update").
 type Status struct {
@@ -161,6 +178,10 @@ type Result struct {
 	To    string `json:"to"`
 	OK    bool   `json:"ok"`
 	Error string `json:"error,omitempty"`
+	// Denied: the system refused to change the app's files (on macOS,
+	// App Management in Privacy & Security), so trying again does not
+	// help until the user allows it or installs the new version by hand.
+	Denied bool `json:"denied,omitempty"`
 	// On: the proxy was on, so the next start turns it on again.
 	On bool `json:"on,omitempty"`
 }
@@ -177,6 +198,9 @@ type pending struct {
 	// Wait are the processes to wait for: the app and the core.
 	Wait []int `json:"wait"`
 	On   bool  `json:"on,omitempty"`
+	// AppImage is the AppImage file the update replaces, when the app runs
+	// from one (the copy of the core that installs runs outside it).
+	AppImage string `json:"appimage,omitempty"`
 }
 
 // errNotSupported: updates install by themselves on these systems only
@@ -231,12 +255,16 @@ type Manager struct {
 	status Status
 }
 
+// packagedFile is the file a Linux .deb or .rpm puts beside the app, which
+// names its kind (scripts/build-linux-packages.sh).
+const packagedFile = "package"
+
 // Supported reports whether this core can update the app it belongs to: on
 // Windows, Linux, or macOS, with an update key built in, a version number,
-// the app beside it, and a data folder where the update's renames work
-// (dataDirOK: on Windows the app's own user-data, elsewhere one on the
-// app's drive, with an app the user may change). It returns "" when it can,
-// else why not.
+// the app beside it, not installed by a package manager (packagedFile), and
+// a data folder where the update's renames work (dataDirOK: on Windows the
+// app's own user-data, elsewhere one on the app's drive, with an app the
+// user may change). It returns "" when it can, else why not.
 func Supported(appDir, dataDir, current string) string {
 	switch {
 	case !platformSupported:
@@ -245,6 +273,9 @@ func Supported(appDir, dataDir, current string) string {
 		return signing.ErrNoKey.Error()
 	case current == "" || current == "0.0.0":
 		return "a development build has no version to update from"
+	}
+	if _, err := os.Stat(filepath.Join(appDir, packagedFile)); err == nil {
+		return "a package manager installed the app; it installs the new version's package"
 	}
 	if why := dataDirOK(appDir, dataDir); why != "" {
 		return why
@@ -381,6 +412,11 @@ func (m *Manager) findReady() {
 	})
 	for i, v := range newer {
 		if i == 0 {
+			// A download that stopped goes on from there.
+			if hasPart(m.versionDir(v)) {
+				logx.Info("update: version=%s is partly downloaded", v)
+				continue
+			}
 			if _, err := m.checkPackage(v); err == nil {
 				m.status = Status{State: StateReady, Version: v, Last: m.status.Last}
 				logx.Info("update: version=%s is downloaded", v)
@@ -460,7 +496,8 @@ func (m *Manager) DownloadFrom(v string, source Source) error {
 func (m *Manager) download(v string, source Source) {
 	logx.Info("update: downloading version=%s", v)
 	var err error
-	for _, t := range m.transports() {
+	transports := m.transports()
+	for _, t := range transports {
 		if err = m.fetch(t, v, source); err == nil {
 			break
 		}
@@ -470,8 +507,34 @@ func (m *Manager) download(v string, source Source) {
 			break
 		}
 	}
+	// GitHub could not be reached any way (a release that does not check
+	// out is not tried elsewhere): its mirrors, directly. A mirror that
+	// serves something else fails the same checks, and the next is tried.
+	var refused *badRelease
+	if err != nil && !errors.As(err, &refused) {
+		direct := transports[len(transports)-1]
+		for _, mirror := range source.mirrors() {
+			through, ok := source.through(mirror)
+			if !ok {
+				break
+			}
+			logx.Info("update: GitHub cannot be reached; through a mirror version=%s mirror=%s", v, mirror)
+			merr := m.fetch(direct, v, through)
+			if merr == nil {
+				err = nil
+				break
+			}
+			logx.Warn("update: downloading version=%s through mirror=%s failed err=%s", v, mirror, logx.Err(merr))
+			err = fmt.Errorf("%w; through %s: %v", err, mirror, merr)
+		}
+	}
 	if err != nil {
-		os.RemoveAll(m.versionDir(v))
+		// A download that stopped keeps what it got, to go on from there
+		// the next time (getPackage); a release that does not check out
+		// keeps nothing.
+		if errors.As(err, &refused) {
+			os.RemoveAll(m.versionDir(v))
+		}
 		m.setStatus(func(s *Status) { *s = Status{State: StateFailed, Version: v, Error: err.Error(), Last: s.Last} })
 		return
 	}
@@ -519,7 +582,6 @@ func (m *Manager) fetch(t http.RoundTripper, v string, source Source) error {
 		return err
 	}
 	part := filepath.Join(dir, name+".part")
-	defer os.Remove(part)
 	big := &http.Client{Transport: t, Timeout: packageTimeout}
 	defer big.CloseIdleConnections()
 	if err := m.getPackage(big, source.URL, part, want); err != nil {
@@ -539,7 +601,36 @@ func (m *Manager) fetch(t http.RoundTripper, v string, source Source) error {
 	if err := os.WriteFile(filepath.Join(dir, packageFile), metadata, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(part, filepath.Join(dir, name))
+	if err := os.Rename(part, filepath.Join(dir, name)); err != nil {
+		return err
+	}
+	os.Remove(part + partHashSuffix)
+	return nil
+}
+
+// partHashSuffix names the file beside a part of the package that holds
+// the checksum the whole must have: a part of another package is not gone
+// on from.
+const partHashSuffix = ".sha256"
+
+// hasPart reports whether dir holds a part of a package to go on from.
+func hasPart(dir string) bool {
+	parts, _ := filepath.Glob(filepath.Join(dir, "*.part"+partHashSuffix))
+	return len(parts) > 0
+}
+
+// rangeStart is where a Content-Range header ("bytes 100-199/200") starts.
+func rangeStart(header string) (int64, bool) {
+	rest, ok := strings.CutPrefix(header, "bytes ")
+	if !ok {
+		return 0, false
+	}
+	first, _, ok := strings.Cut(rest, "-")
+	if !ok {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(first, 10, 64)
+	return n, err == nil && n >= 0
 }
 
 // get reads a small file.
@@ -569,8 +660,24 @@ func get(client *http.Client, u string, limit int64) ([]byte, error) {
 func fileOf(u string) string { return u[strings.LastIndex(u, "/")+1:] }
 
 // getPackage downloads the package into file, counting its bytes in the
-// status, and checks its SHA-256 against want.
+// status, and checks its SHA-256 against want. A part left by an earlier
+// try of the same package goes on where it stopped (a Range request; a
+// GitHub link is asked for again each time, so the signed address it leads
+// to never expires mid-way), on whichever way this try takes; a server that
+// does not go on from there, or a whole that does not check out after
+// going on, starts it again.
 func (m *Manager) getPackage(client *http.Client, u, file, want string) error {
+	mark := file + partHashSuffix
+	if data, err := os.ReadFile(mark); err != nil || strings.TrimSpace(string(data)) != want {
+		os.Remove(file)
+		if err := os.WriteFile(mark, []byte(want), 0o644); err != nil {
+			return err
+		}
+	}
+	var have int64
+	if info, err := os.Stat(file); err == nil && info.Size() <= maxPackageSize {
+		have = info.Size()
+	}
 	// A download that receives nothing for stallTimeout ends: a tunnel or
 	// a network can stop without closing the connection.
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -581,27 +688,62 @@ func (m *Manager) getPackage(client *http.Client, u, file, want string) error {
 	if err != nil {
 		return err
 	}
+	if have > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return stalled(ctx, err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		if resp.StatusCode == http.StatusNotFound {
-			return bad("the release has no %s", fileOf(u))
+	resumed := false
+	switch {
+	case have > 0 && resp.StatusCode == http.StatusPartialContent:
+		if start, ok := rangeStart(resp.Header.Get("Content-Range")); !ok || start != have {
+			os.Remove(file)
+			return fmt.Errorf("%s: the server did not go on where the download stopped", fileOf(u))
 		}
+		resumed = true
+		logx.Info("update: going on with the download from byte=%d", have)
+	case have > 0 && resp.StatusCode == http.StatusRequestedRangeNotSatisfiable:
+		// The part may be the whole package already.
+		if sum, err := fileHash(file); err == nil && sum == want {
+			return nil
+		}
+		os.Remove(file)
+		return fmt.Errorf("%s: the download that stopped cannot be gone on with", fileOf(u))
+	case resp.StatusCode == http.StatusOK:
+		have = 0
+	case resp.StatusCode == http.StatusNotFound:
+		return bad("the release has no %s", fileOf(u))
+	default:
 		return fmt.Errorf("%s: HTTP %d", fileOf(u), resp.StatusCode)
 	}
-	if resp.ContentLength > maxPackageSize {
+	if have+resp.ContentLength > maxPackageSize {
+		os.Remove(file)
 		return bad("%s is too large", fileOf(u))
 	}
-	m.setStatus(func(s *Status) { s.Done, s.Total = 0, max(resp.ContentLength, 0) })
-	f, err := os.Create(file)
+	h := sha256.New()
+	var f *os.File
+	if resumed {
+		if f, err = os.OpenFile(file, os.O_RDWR, 0o644); err == nil {
+			_, err = io.Copy(h, io.LimitReader(f, have))
+		}
+	} else {
+		f, err = os.Create(file)
+	}
 	if err != nil {
+		if f != nil {
+			f.Close()
+		}
 		return err
 	}
-	h := sha256.New()
-	_, err = io.Copy(io.MultiWriter(f, h, progress{m, stall}), io.LimitReader(resp.Body, maxPackageSize+1))
+	total := int64(0)
+	if resp.ContentLength >= 0 {
+		total = have + resp.ContentLength
+	}
+	m.setStatus(func(s *Status) { s.Done, s.Total = have, total })
+	_, err = io.Copy(io.MultiWriter(f, h, progress{m, stall}), io.LimitReader(resp.Body, maxPackageSize+1-have))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -609,9 +751,28 @@ func (m *Manager) getPackage(client *http.Client, u, file, want string) error {
 		return stalled(ctx, err)
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
+		os.Remove(file)
+		if resumed {
+			// Not the release's fault, maybe: the whole is fetched again.
+			return fmt.Errorf("%s: the download, gone on with, does not match the release's checksum; it starts again", fileOf(u))
+		}
 		return bad("%s does not match the release's checksum", fileOf(u))
 	}
 	return nil
+}
+
+// fileHash is the SHA-256 of a file, in hex.
+func fileHash(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // stallTimeout is how long a download may receive nothing; tests shorten
@@ -784,6 +945,7 @@ func (m *Manager) prepare(req InstallRequest) error {
 	p := pending{
 		From: m.opts.Current, To: req.Version, Package: m.newDir(), AppDir: m.opts.AppDir,
 		Args: req.Args, Wait: []int{req.PID, os.Getpid()}, On: req.On,
+		AppImage: thePackage.image,
 	}
 	data, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {

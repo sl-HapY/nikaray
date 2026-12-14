@@ -171,7 +171,8 @@ func TestEnvelopeNodeTreatsAnUnusableAnswerAsFailure(t *testing.T) {
 	}
 }
 
-// Without a profile that can authorize, nothing may be sent at all.
+// Without a key to authorize with (the built-in profile in a build without
+// one, as here), nothing may be sent at all.
 func TestRelayPoolRefusesWhenTheBuildCannotAuthorize(t *testing.T) {
 	evasion.Register(nil)
 	var reached bool

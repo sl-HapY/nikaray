@@ -44,7 +44,9 @@ func TestRelayTLS12RecoversStalledHTTPAndFollowsNetworkChanges(t *testing.T) {
 	base.DisableKeepAlives = true
 	route := newRelayTLSFallback(base, config.Network{APIRelayECH: config.RelayECHOff}, u.Hostname(), (&net.Dialer{}).DialContext, nil).(*relayTLSFallback)
 	defer route.CloseIdleConnections()
-	route.wait = 30 * time.Millisecond
+	// Long enough for the TLS 1.3 request to reach the server, which counts
+	// it, on a loaded machine too; 30 ms was not.
+	route.wait = 300 * time.Millisecond
 	network := "network-one"
 	route.network = func() string { return network }
 	request := func(method string) {

@@ -25,6 +25,8 @@ const (
 	sessionKeyName       = "dashboard.key"
 	serverListName       = "servers.json"
 	xrayProfilesName     = xray.FileName
+	usageFileName        = "usage.json"
+	edgesFileName        = "edges.json"
 )
 
 type DataPaths struct {
@@ -45,6 +47,10 @@ type DataPaths struct {
 	ServerList string
 	// XrayProfiles stores imported/custom Xray profiles and subscriptions.
 	XrayProfiles string
+	// Usage keeps the data used each day (usage.go).
+	Usage string
+	// Edges keeps the spare edges the last scan found (edges.go).
+	Edges string
 }
 
 // ResolveDataPaths returns the data folder (next to the executable unless
@@ -76,6 +82,8 @@ func ResolveDataPaths(override string) (DataPaths, error) {
 		SessionKey:   filepath.Join(dir, sessionKeyName),
 		ServerList:   filepath.Join(dir, serverListName),
 		XrayProfiles: filepath.Join(dir, xrayProfilesName),
+		Usage:        filepath.Join(dir, usageFileName),
+		Edges:        filepath.Join(dir, edgesFileName),
 	}, nil
 }
 
@@ -95,6 +103,7 @@ func LoadConfig(paths DataPaths, forceVerbose bool) (config.Config, error) {
 	if err := configureDNS(cfg.DNS); err != nil {
 		return config.Config{}, fmt.Errorf("invalid dns.servers: %w", err)
 	}
+	warpDir = filepath.Join(paths.Dir, "warp")
 	if err := configureAPIRelay(cfg.Network); err != nil {
 		return config.Config{}, fmt.Errorf("invalid network.api_relay: %w", err)
 	}

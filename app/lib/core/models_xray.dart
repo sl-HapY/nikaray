@@ -223,6 +223,7 @@ class XraySubscription {
       url = _str(j['url']),
       enabled = j['enabled'] != false,
       autoUpdate = _bool(j['auto_update']),
+      autoUpdateMinutes = _int(j['auto_update_minutes']),
       updatedAt = _time(j['updated_at']),
       upload = _int(j['upload']),
       download = _int(j['download']),
@@ -236,6 +237,7 @@ class XraySubscription {
   final String url;
   final bool enabled;
   final bool autoUpdate;
+  final int autoUpdateMinutes;
   final DateTime? updatedAt;
   final int upload;
   final int download;

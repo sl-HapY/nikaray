@@ -19,7 +19,9 @@ import (
 	"github.com/armanlife/arman-vpn-client/core/internal/guardian"
 	"github.com/armanlife/arman-vpn-client/core/internal/hellosplit"
 	"github.com/armanlife/arman-vpn-client/core/internal/logx"
+	"github.com/armanlife/arman-vpn-client/core/internal/proxy"
 	"github.com/armanlife/arman-vpn-client/core/internal/resolver"
+	"github.com/armanlife/arman-vpn-client/core/internal/warp"
 )
 
 const apiRelayDialTimeout = 20 * time.Second
@@ -64,14 +66,57 @@ func configureDNS(cfg config.DNS) error {
 // server-list, geo-file, and flag requests are affected; the VPN traffic
 // keeps talking to Mozilla's proxy directly. n.APIRelayECH hides the
 // relay's name with Encrypted Client Hello (echDialer).
+// lastWarpOnly and lastWarpAlways are network.warp_only and
+// network.warp_always as configureAPIRelay last applied them.
+var lastWarpOnly, lastWarpAlways atomic.Bool
+
 func configureAPIRelay(n config.Network) error {
 	hellosplit.Set(n.HelloSplit)
-	proxyAddress := n.UpstreamProxyInUse()
-	if err := resolver.SetUpstreamProxy(proxyAddress, n.UpstreamProxyUsername, n.UpstreamProxyPassword); err != nil {
+	if err := proxy.SetEdge(n.Edge); err != nil {
+		return fmt.Errorf("network.edge: %w", err)
+	}
+	if lastWarpOnly.Swap(warpOnly(n)) != warpOnly(n) {
+		// In or out of WARP alone: the next connection decides again.
+		warpActive.Store(false)
+	}
+	if lastWarpAlways.Swap(warpAlways(n)) != warpAlways(n) {
+		// In or out of "always through WARP": back on Automatic, the next
+		// connection tries directly first again, instead of staying on the
+		// WARP the other mode used. The engine keeps running, and is used
+		// at once when the direct connection does not get through.
+		warpActive.Store(false)
+	}
+	if !warpWanted(n) && !warpOnly(n) {
+		// Turned off, or an upstream proxy took its place.
+		warpActive.Store(false)
+		warp.Default.Stop()
+	}
+	if warp.Default.SetOptions(warpOptions(n)) && warp.Default.Address() != "" {
+		// Its settings made by hand changed: the engine starts again with
+		// them when a connection next needs it.
+		logx.Info("WARP: its settings changed; starting it again")
+		warpActive.Store(false)
+		warp.Default.Stop()
+	}
+	proxyKind, proxyAddress, username, password, viaWarp := warpRoute(n)
+	if err := resolver.SetUpstreamProxy(proxyKind, proxyAddress, username, password); err != nil {
 		return err
 	}
-	if proxyAddress != "" {
-		logx.Info("connections to Mozilla and the control plane go through the upstream proxy=%s", proxyAddress)
+	// The sites the routing rules send through WARP alone (routing.warp),
+	// and UDP: to the ports Mozilla does not carry (calls), or all of it
+	// when WARP alone is used.
+	if viaWarp {
+		proxy.SetWarpDial(warpDialer(proxyAddress))
+		proxy.SetWarpUDP(warpUDPOpener(proxyAddress), warpOnly(n))
+	} else {
+		proxy.SetWarpDial(nil)
+		proxy.SetWarpUDP(nil, false)
+	}
+	switch {
+	case viaWarp:
+		logx.Info("connections to Mozilla and the control plane go through WARP socks=%s", proxyAddress)
+	case proxyAddress != "":
+		logx.Info("connections to Mozilla and the control plane go through the upstream proxy=%s kind=%s", proxyAddress, proxyKind)
 	}
 	raw := strings.TrimSpace(n.APIRelayInUse())
 	if raw != "" {

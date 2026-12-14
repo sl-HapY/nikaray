@@ -49,6 +49,7 @@
     <symbol id="i-block" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9A7.902 7.902 0 0 1 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1A7.902 7.902 0 0 1 20 12c0 4.42-3.58 8-8 8z"/></symbol>
     <symbol id="i-lan" viewBox="0 0 24 24"><path d="M13 22h8v-7h-3v-4h-5V9h3V2H8v7h3v2H6v4H3v7h8v-7H8v-2h8v2h-3z"/></symbol>
     <symbol id="i-lan" viewBox="0 0 24 24"><path d="M13 22h8v-7h-3v-4h-5V9h3V2H8v7h3v2H6v4H3v7h8v-7H8v-2h8v2h-3v7zM10 7V4h4v3h-4zM9 17v3H5v-3h4zm10 0v3h-4v-3h4z"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.99 5.99 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM19 18H6c-2.21 0-4-1.79-4-4 0-2.05 1.53-3.76 3.56-3.97l1.07-.11.5-.95A5.47 5.47 0 0 1 12 6c2.62 0 4.88 1.86 5.39 4.43l.3 1.5 1.53.11A2.98 2.98 0 0 1 22 15c0 1.65-1.35 3-3 3z"/></symbol>
     <symbol id="i-cut" viewBox="0 0 24 24"><path d="M9.64 7.64c.23-.5.36-1.05.36-1.64 0-2.21-1.79-4-4-4S2 3.79 2 6s1.79 4 4 4c.59 0 1.14-.13 1.64-.36L10 12l-2.36 2.36C7.14 14.13 6.59 14 6 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4c0-.59-.13-1.14-.36-1.64L12 14l7 7h3v-1L9.64 7.64zM6 8c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm0 12c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm6-7.5c-.28 0-.5-.22-.5-.5s.22-.5.5-.5.5.22.5.5-.22.5-.5.5zM19 3l-6 6 2 2 7-7V3z"/></symbol>
     <symbol id="i-ethernet" viewBox="0 0 24 24"><path d="M7.77 6.76 6.23 5.48.82 12l5.41 6.52 1.54-1.28L3.42 12l4.35-5.24zM7 13h2v-2H7v2zm10-2h-2v2h2v-2zm-6 2h2v-2h-2v2zm6.77-7.52-1.54 1.28L20.58 12l-4.35 5.24 1.54 1.28L23.18 12l-5.41-6.52z"/></symbol>
     <symbol id="i-computer" viewBox="0 0 24 24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></symbol>
@@ -313,6 +314,7 @@
               <a href="#set-dns"><svg><use href="#i-dns"/></svg><span>DNS</span></a>
               <a href="#set-routing"><svg><use href="#i-route"/></svg><span>Routing</span></a>
               <a href="#set-accounts"><svg><use href="#i-accounts"/></svg><span>Accounts</span></a>
+              <a href="#set-warp"><svg><use href="#i-cloud"/></svg><span>WARP</span></a>
               <a href="#set-blocked"><svg><use href="#i-lock"/></svg><span>If Mozilla is blocked</span></a>
               <a href="#set-fragment"><svg><use href="#i-cut"/></svg><span>TLS fragmentation</span></a>
               <a href="#set-upstream"><svg><use href="#i-lan"/></svg><span>Upstream proxy</span></a>
@@ -518,6 +520,11 @@
                 <h4 class="set-sub">Rules</h4>
                 <div class="set-list">
                   <div class="set-row stack">
+                    <span class="set-ic"><svg><use href="#i-lock"/></svg></span>
+                    <span class="set-text"><label for="routing-proxy">Always through the proxy</label><small>Sites and addresses in this list always go through the proxy, even when the Direct or Block list names them too</small></span>
+                    <span class="set-ctl"><textarea id="routing-proxy" rows="3" spellcheck="false" placeholder="domain:example.com"></textarea></span>
+                  </div>
+                  <div class="set-row stack">
                     <span class="set-ic"><svg><use href="#i-check"/></svg></span>
                     <span class="set-text"><label for="routing-direct">Direct</label><small class="points"><span>Sites and addresses in this list open without the VPN</span><span>The chosen country's rules are already here: add, change, or remove lines</span><span>Choosing another country replaces them</span></small></span>
                     <span class="set-ctl col">
@@ -603,6 +610,155 @@
                 </div>
               </fieldset>
 
+              <fieldset class="card" id="set-warp">
+                <legend><svg><use href="#i-cloud"/></svg>WARP</legend>
+                <p class="set-intro">When your network blocks Mozilla, the connection goes through Cloudflare's WARP.</p>
+                <p class="set-intro warn-line" id="warp-missing" hidden>The WARP engine is not part of this build (no aether beside the core), so WARP is not available here.</p>
+                <div class="set-list">
+                  <div class="set-row">
+                    <span class="set-ic"><svg><use href="#i-tune"/></svg></span>
+                    <span class="set-text"><label for="f-warp-mode">WARP mode</label><small id="warp-mode-hint"></small></span>
+                    <span class="set-ctl">
+                      <select id="f-warp-mode">
+                        <option value="auto">Automatic</option>
+                        <option value="always">Always through WARP</option>
+                        <option value="only">WARP only</option>
+                        <option value="off">Off</option>
+                      </select>
+                    </span>
+                  </div>
+                  <div class="set-row" id="warp-status-row">
+                    <span class="set-ic"><svg><use href="#i-cloud"/></svg></span>
+                    <span class="set-text"><span>Status</span><small id="warp-status">…</small><small id="warp-test-result"></small></span>
+                    <span class="set-ctl"><button type="button" class="btn" id="warp-test">Test WARP</button></span>
+                  </div>
+                  <details class="set-row" id="warp-log-row" hidden>
+                    <summary>WARP log</summary>
+                    <pre id="warp-log" dir="ltr"></pre>
+                  </details>
+                </div>
+
+                <h4 class="set-sub">What goes through WARP</h4>
+                <p class="set-intro">While WARP carries the connections, these go through WARP instead of Mozilla. When WARP is not connected, they go through Mozilla.</p>
+                <div class="set-list">
+                  <div class="set-row">
+                    <span class="set-ic"><svg><use href="#i-globe"/></svg></span>
+                    <span class="set-text"><span class="set-title">Apps</span><small>Their sites and addresses</small></span>
+                    <span class="set-ctl warp-services">
+                      <label class="check"><input type="checkbox" class="warp-service" value="telegram"><span>Telegram</span></label>
+                      <label class="check"><input type="checkbox" class="warp-service" value="instagram"><span>Instagram</span></label>
+                      <label class="check"><input type="checkbox" class="warp-service" value="whatsapp"><span>WhatsApp</span></label>
+                      <label class="check"><input type="checkbox" class="warp-service" value="youtube"><span>YouTube</span></label>
+                    </span>
+                  </div>
+                  <div class="set-row stack">
+                    <span class="set-ic"><svg><use href="#i-route"/></svg></span>
+                    <span class="set-text"><label for="routing-warp">Sites</label><small>Rules written as for routing, one a line</small></span>
+                    <span class="set-ctl"><textarea id="routing-warp" rows="3" spellcheck="false" placeholder="domain:example.com"></textarea></span>
+                  </div>
+                  <div class="set-row">
+                    <span class="set-ic"><svg><use href="#i-ethernet"/></svg></span>
+                    <span class="set-text"><label for="f-warp-ports">Ports Mozilla does not support</label><small>TCP and UDP traffic on ports other than 80, 443, 8080 and 8443 (SSH, mail, calls) goes through WARP</small></span>
+                    <span class="set-ctl"><label class="switch"><input type="checkbox" id="f-warp-ports" name="routing.warp_other_ports"><span></span></label></span>
+                  </div>
+                </div>
+
+                <details class="set-more" id="warp-advanced">
+                  <summary>WARP settings</summary>
+                  <p class="set-intro">For a network whose filter changes faster than the app. Empty is automatic. A change stops a running WARP; the next connection that needs it starts it with them.</p>
+                  <div class="set-list">
+                    <div class="set-row">
+                      <span class="set-ic"><svg><use href="#i-key"/></svg></span>
+                      <span class="set-text"><label for="f-warp-sni">Server name (SNI)</label><small id="warp-sni-hint">The name WARP's TLS handshake sends</small></span>
+                      <span class="set-ctl"><input id="f-warp-sni" name="network.warp_sni" list="warp-sni-names" spellcheck="false" placeholder="Automatic"><datalist id="warp-sni-names"></datalist></span>
+                    </div>
+                    <div class="set-row">
+                      <span class="set-ic"><svg><use href="#i-cut"/></svg></span>
+                      <span class="set-text"><label for="f-warp-way">Fragment</label><small>Splits the TLS handshake so filters do not read the name</small></span>
+                      <span class="set-ctl">
+                        <select id="f-warp-way" name="network.warp_way">
+                          <option value="">Automatic</option>
+                          <option value="sni">Off</option>
+                          <option value="fragment">On</option>
+                          <option value="fragment-fine">Fine</option>
+                        </select>
+                      </span>
+                    </div>
+                    <div class="set-row">
+                      <span class="set-ic"><svg><use href="#i-server"/></svg></span>
+                      <span class="set-text"><label for="f-warp-endpoint">Endpoint</label><small>One gateway to use without a search (IP:port)</small></span>
+                      <span class="set-ctl"><input id="f-warp-endpoint" name="network.warp_endpoint" spellcheck="false" placeholder="Automatic"></span>
+                    </div>
+                    <div class="set-row">
+                      <span class="set-ic"><svg><use href="#i-lan"/></svg></span>
+                      <span class="set-text"><label for="f-warp-ip">Addresses</label><small>The gateways a search tries</small></span>
+                      <span class="set-ctl">
+                        <select id="f-warp-ip" name="network.warp_ip">
+                          <option value="">Automatic</option>
+                          <option value="v4">IPv4</option>
+                          <option value="v6">IPv6</option>
+                          <option value="both">Both</option>
+                        </select>
+                      </span>
+                    </div>
+                    <div class="set-row">
+                      <span class="set-ic"><svg><use href="#i-search"/></svg></span>
+                      <span class="set-text"><label for="f-warp-scan">Scan mode</label><small>How a search picks a gateway</small></span>
+                      <span class="set-ctl">
+                        <select id="f-warp-scan" name="network.warp_scan">
+                          <option value="">Automatic (turbo: the first that answers)</option>
+                          <option value="balanced">balanced: the fastest of a few</option>
+                          <option value="thorough">thorough: whole ranges</option>
+                          <option value="verified">verified: only gateways that carry a tunnel</option>
+                          <option value="ironclad">ironclad: a real request through each</option>
+                        </select>
+                      </span>
+                    </div>
+                    <div class="set-row">
+                      <span class="set-ic"><svg><use href="#i-swap"/></svg></span>
+                      <span class="set-text"><label for="f-warp-transport">Transport</label><small>HTTP/2 over TCP, or HTTP/3 over QUIC (UDP)</small></span>
+                      <span class="set-ctl">
+                        <select id="f-warp-transport" name="network.warp_transport">
+                          <option value="">HTTP/2</option>
+                          <option value="h3">HTTP/3</option>
+                        </select>
+                      </span>
+                    </div>
+                    <div class="set-row" id="warp-noize-row">
+                      <span class="set-ic"><svg><use href="#i-tune"/></svg></span>
+                      <span class="set-text"><label for="f-warp-noize">Obfuscation profile</label><small>Noise sent before a QUIC handshake (HTTP/3 only)</small></span>
+                      <span class="set-ctl">
+                        <select id="f-warp-noize" name="network.warp_noize">
+                          <option value="">Automatic (firewall)</option>
+                          <option value="off">off</option>
+                          <option value="light">light</option>
+                          <option value="firewall">firewall</option>
+                          <option value="balanced">balanced</option>
+                          <option value="gfw">gfw</option>
+                          <option value="aggressive">aggressive</option>
+                        </select>
+                      </span>
+                    </div>
+                    <div class="set-row">
+                      <span class="set-ic"><svg><use href="#i-lock"/></svg></span>
+                      <span class="set-text"><label for="f-warp-fingerprint">TLS fingerprint</label><small>The browser WARP's handshakes look like</small></span>
+                      <span class="set-ctl">
+                        <select id="f-warp-fingerprint" name="network.warp_fingerprint">
+                          <option value="">Automatic</option>
+                          <option value="chrome">chrome</option>
+                          <option value="firefox">firefox</option>
+                        </select>
+                      </span>
+                    </div>
+                    <div class="set-row">
+                      <span class="set-ic"><svg><use href="#i-gauge"/></svg></span>
+                      <span class="set-text"><label for="f-warp-mtu">MTU</label><small>The tunnel's packet size, 576 to 1500; empty is 1280</small></span>
+                      <span class="set-ctl"><input id="f-warp-mtu" name="network.warp_mtu" type="number" min="576" max="1500" step="1" placeholder="1280"></span>
+                    </div>
+                  </div>
+                </details>
+              </fieldset>
+
               <fieldset class="card" id="set-blocked">
                 <legend><svg><use href="#i-lock"/></svg>If Mozilla is blocked</legend>
                 <div class="set-list">
@@ -658,7 +814,7 @@
                   </div>
                   <div class="set-row">
                     <span class="set-ic"><svg><use href="#i-lan"/></svg></span>
-                    <span class="set-text"><label for="upstream-host">SOCKS5 proxy address</label></span>
+                    <span class="set-text"><label for="upstream-host">Proxy address</label><small>SOCKS5 or HTTP: which one is found out by itself.</small></span>
                     <span class="set-ctl"><input id="upstream-host" spellcheck="false" autocapitalize="off" placeholder="127.0.0.1"></span>
                   </div>
                   <div class="set-row">

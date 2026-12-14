@@ -5,6 +5,7 @@
     <string name="notification_no_network">لا يوجد اتصال بالإنترنت</string>
     <string name="notification_proxy">البروكسي فقط · %1$s</string>
     <string name="notification_stop">قطع الاتصال</string>
+    <string name="notification_restart">إعادة التشغيل</string>
     <!-- The home-screen widget: its name and description in the widget
          picker, and what its button does (for screen readers). -->
     <string name="widget_label">اتصال سريع</string>

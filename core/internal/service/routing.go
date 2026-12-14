@@ -39,11 +39,18 @@ type routingState struct {
 	// refetch asks the update loop for one download even though the lists
 	// look current: they are on disk and fresh, but a rule cannot find its
 	// tag in them, so they are the wrong lists however they got there.
-	// Cleared when that download is attempted, so it cannot loop.
+	// Cleared when that download is attempted; refetched is what it was
+	// asked for (the source and the problem), so that lists still missing
+	// the tag afterwards ask no more: once per problem, never in a loop
+	// (a user lost 20 GB in two days to one before).
 	refetch   bool
-	lastCheck time.Time
-	lastErr   string
-	wake      chan struct{}
+	refetched string
+	// missingTags are the rules left out for want of their tags
+	// (routing.Router.MissingTags).
+	missingTags []string
+	lastCheck   time.Time
+	lastErr     string
+	wake        chan struct{}
 }
 
 // routingView is GET /api/routing.
@@ -58,22 +65,26 @@ type routingView struct {
 	RegionRules []string `json:"region_rules"`
 	// Source is the offered list set the lists come from ("" for lists
 	// set by hand); Sources are the offered ones.
-	Source    string             `json:"source"`
-	Sources   []routing.Source   `json:"sources"`
-	Active    bool               `json:"active"`
-	Summary   string             `json:"summary,omitempty"`
-	Error     string             `json:"error,omitempty"`
-	Files     []routing.FileInfo `json:"files"`
-	Updating  bool               `json:"updating"`
-	LastCheck time.Time          `json:"last_check,omitzero"`
-	LastError string             `json:"last_error,omitempty"`
-	Counts    *proxy.RouteCounts `json:"counts,omitempty"`
+	Source  string           `json:"source"`
+	Sources []routing.Source `json:"sources"`
+	Active  bool             `json:"active"`
+	Summary string           `json:"summary,omitempty"`
+	Error   string           `json:"error,omitempty"`
+	// MissingTags are the rules left out because the lists have no such
+	// tag (another list source may have them).
+	MissingTags []string           `json:"missing_tags,omitempty"`
+	Files       []routing.FileInfo `json:"files"`
+	Updating    bool               `json:"updating"`
+	LastCheck   time.Time          `json:"last_check,omitzero"`
+	LastError   string             `json:"last_error,omitempty"`
+	Counts      *proxy.RouteCounts `json:"counts,omitempty"`
 }
 
 func routingChanged(a, b config.Routing) bool {
 	return a.Enabled != b.Enabled || a.Region != b.Region || a.ResolveDomains != b.ResolveDomains || a.GeoSiteURL != b.GeoSiteURL ||
-		a.GeoIPURL != b.GeoIPURL || a.UpdateInterval != b.UpdateInterval ||
-		!slices.Equal(a.Direct, b.Direct) || !slices.Equal(a.Block, b.Block)
+		a.GeoIPURL != b.GeoIPURL || a.UpdateInterval != b.UpdateInterval || a.WarpOtherPorts != b.WarpOtherPorts ||
+		!slices.Equal(a.Direct, b.Direct) || !slices.Equal(a.Block, b.Block) || !slices.Equal(a.WarpRules(), b.WarpRules()) ||
+		!slices.Equal(a.Proxy, b.Proxy)
 }
 
 // applyRouting builds the router for cfg (the region's preset Direct rules
@@ -82,28 +93,42 @@ func routingChanged(a, b config.Routing) bool {
 // Routing that is on but cannot load its lists sends everything through
 // the proxy until they load.
 func (d *Daemon) applyRouting(cfg config.Routing) {
+	proxy.SetWarpOtherPorts(cfg.WarpOtherPorts)
 	var router *routing.Router
 	var problem string
+	var missing []string
 	if cfg.Enabled {
-		built, err := routing.New(routing.Config{Dir: d.paths.RoutingDir, Direct: cfg.Direct, Block: cfg.Block, ResolveDomains: cfg.ResolveDomains})
+		built, err := routing.New(routing.Config{Dir: d.paths.RoutingDir, Direct: cfg.Direct, Block: cfg.Block, Warp: cfg.WarpRules(), Proxy: cfg.Proxy, ResolveDomains: cfg.ResolveDomains})
 		if err != nil {
 			problem = err.Error()
 			logx.Warn("routing is on but everything goes through the proxy until its lists load err=%s", problem)
 		} else {
 			router = built
 			logx.Info("routing on: matching destinations go directly, the rest through Mozilla lists=%q", built.Summary)
+			if missing = built.MissingTags; len(missing) > 0 {
+				logx.Warn("routing: the geo lists have no such tags, so these rules are left out (another list source may have them) rules=%q", strings.Join(missing, " "))
+			}
 		}
 	}
 	d.routing.mu.Lock()
-	d.routing.router, d.routing.err = router, problem
-	// Lists that are present and current but miss a tag a rule needs are
-	// the wrong lists: the source record may be absent, so the usual
-	// staleness and source checks both say there is nothing to do, and
-	// routing would stay broken until the files simply aged out. Ask for
-	// one download instead.
-	needsLists := problem != "" && router == nil
+	d.routing.router, d.routing.err, d.routing.missingTags = router, problem, missing
+	// Lists that are present and current but miss a tag a rule needs, or
+	// cannot be read, may be the wrong lists: the source record may be
+	// absent, so the usual staleness and source checks both say there is
+	// nothing to do. Ask for one download, once per source and problem;
+	// not for a tag lacking in lists the record says came from the source
+	// set, which a download gives again as they are.
+	key := ""
+	if router == nil && problem != "" || len(missing) > 0 {
+		key = strings.Join([]string{cfg.GeoSiteURL, cfg.GeoIPURL, problem, strings.Join(missing, " ")}, "\n")
+	}
+	needsLists := key != "" && key != d.routing.refetched &&
+		(router == nil || !routing.SourceRecorded(d.paths.RoutingDir, cfg.GeoSiteURL, cfg.GeoIPURL))
 	if needsLists {
-		d.routing.refetch = true
+		d.routing.refetch, d.routing.refetched = true, key
+	}
+	if key == "" {
+		d.routing.refetched = ""
 	}
 	d.routing.mu.Unlock()
 	if needsLists {
@@ -165,9 +190,10 @@ func tunnelDeadEnd(ip netip.Addr) bool {
 }
 
 // TunnelAllowsUDP reports whether the VPN sends UDP to host:port to the proxy:
-// DNS, which the proxy answers itself; a port the VPN carries (VPNUDPPorts); or
-// a destination the routing sends directly. An address that is not on the
-// internet (the local network, multicast) never is, nor one that leads nowhere.
+// DNS, which the proxy answers itself; a port the VPN carries (VPNUDPPorts),
+// or any port while WARP carries the connections; or a destination the
+// routing sends directly. An address that is not on the internet (the local
+// network, multicast) never is, nor one that leads nowhere.
 func (d *Daemon) TunnelAllowsUDP(host, port string) bool {
 	if port == proxy.DNSPort {
 		return true
@@ -187,9 +213,25 @@ func (d *Daemon) TunnelAllowsUDP(host, port string) bool {
 				return true
 			}
 		}
+		// While WARP carries the connections, UDP to any port goes through
+		// it (calls); QUIC keeps to tun.quic, as through Mozilla.
+		if proxy.WarpCarriesUDP() && (n != 443 || d.config().Tun.QUIC) {
+			return true
+		}
 	}
 	r := d.currentRouter()
-	return r != nil && r.Decide(context.Background(), host, nil) == routing.Direct
+	if r == nil {
+		return false
+	}
+	switch r.Decide(context.Background(), host, nil) {
+	case routing.Direct:
+		return true
+	case routing.Warp:
+		// What the WARP rules match, to any port, through WARP; QUIC
+		// keeps to tun.quic here too.
+		return proxy.WarpCarriesRuleUDP() && (port != "443" || d.config().Tun.QUIC)
+	}
+	return false
 }
 
 // VPNUDPPorts are the UDP ports the VPN (the phone's, or the computer's TUN
@@ -204,6 +246,21 @@ func (d *Daemon) VPNUDPPorts() []proxy.PortRange {
 		return ports
 	}
 	return slices.DeleteFunc(ports, func(r proxy.PortRange) bool { return r.From == 443 && r.To == 443 })
+}
+
+// TunUDPPorts are the UDP ports the computer's TUN sends to the core: those
+// the VPN carries (VPNUDPPorts), or, while WARP carries UDP to other ports
+// or what its rules match, every one but QUIC's (443, unless tun.quic):
+// calls and games on other ports go through WARP (TunnelAllowsUDP decides
+// each packet again).
+func (d *Daemon) TunUDPPorts() []proxy.PortRange {
+	if !proxy.WarpCarriesUDP() && !proxy.WarpCarriesRuleUDP() {
+		return d.VPNUDPPorts()
+	}
+	if d.config().Tun.QUIC {
+		return []proxy.PortRange{{From: 1, To: 65535}}
+	}
+	return []proxy.PortRange{{From: 1, To: 442}, {From: 444, To: 65535}}
 }
 
 func (d *Daemon) currentRouter() *routing.Router {
@@ -320,7 +377,7 @@ func (s *dashboardServer) handleRoutingUpdate(w http.ResponseWriter, r *http.Req
 type destinationTest struct {
 	Host     string `json:"host"`
 	Port     string `json:"port,omitempty"`
-	Route    string `json:"route"` // direct, proxy, or block
+	Route    string `json:"route"` // direct, proxy, warp, or block
 	Rule     string `json:"rule,omitempty"`
 	Resolved string `json:"resolved,omitempty"`
 	// PortRefused is set when the route is Mozilla and Mozilla's proxy
@@ -368,9 +425,12 @@ func (d *Daemon) testDestination(ctx context.Context, host, port string) destina
 		out.Route, out.Rule, out.Resolved = decision.Action.String(), decision.Rule, decision.Resolved
 	}
 	switch {
-	case out.Route != routing.Proxy.String() || port == "" || proxy.PortAllowed(port):
+	case out.Route != routing.Proxy.String() || port == "" || proxy.Carried(host, port):
 	case port == proxy.DNSPort:
 		out.Note = strings.TrimSpace(out.Note + " DNS to port 53 is answered by this program, with DNS over HTTPS through Mozilla.")
+	case proxy.WarpCarriesOtherPorts():
+		out.Route = routing.Warp.String()
+		out.Note = strings.TrimSpace(out.Note + " Mozilla does not connect to this port, so it goes through WARP.")
 	default:
 		out.PortRefused = true
 	}
@@ -414,6 +474,7 @@ func (d *Daemon) routingView() routingView {
 		view.Active, view.Summary = true, d.routing.router.Summary
 	}
 	view.Error, view.Updating = d.routing.err, d.routing.updating
+	view.MissingTags = slices.Clone(d.routing.missingTags)
 	view.LastCheck, view.LastError = d.routing.lastCheck, d.routing.lastErr
 	d.routing.mu.Unlock()
 	if engine := d.currentEngine(); engine != nil {
@@ -426,5 +487,5 @@ func (d *Daemon) routingView() routingView {
 // routingFiles are the other geosite files the rules name (ext:), such as
 // iran.dat, downloaded with the two lists.
 func routingFiles(cfg config.Routing) []routing.ExtraFile {
-	return routing.FilesFor(append(append([]string{}, cfg.Direct...), cfg.Block...))
+	return routing.FilesFor(slices.Concat(cfg.Direct, cfg.Block, cfg.Proxy))
 }

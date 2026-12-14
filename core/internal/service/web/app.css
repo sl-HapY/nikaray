@@ -612,6 +612,11 @@ legend + * { clear: both; }
 .set-row.stack .set-text, .set-row.stack .set-ctl { grid-column: 2 / -1; }
 .set-ctl.pair > * { flex: 1; min-width: 0; }
 .set-ctl.pair .secret-wrap { flex: 1; }
+/* Choices that may be picked together, as chips. */
+.warp-services { flex-wrap: wrap; }
+label.check { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .7rem; border: 1px solid var(--border-strong); border-radius: 999px; cursor: pointer; font-size: .85rem; }
+label.check:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+label.check input { margin: 0; }
 
 /* Two or three choices side by side. */
 .segs {
@@ -826,6 +831,22 @@ dialog::backdrop { background: rgba(5, 7, 12, .6); backdrop-filter: blur(3px); }
 }
 .more-menu .menu-panel button:hover { background: var(--surface-3); }
 .more-menu .menu-panel svg { width: 16px; height: 16px; fill: currentColor; }
+/* The WARP engine's last lines, under its card. */
+#warp-log-row { display: block; }
+#warp-log-row summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+#warp-log {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow: auto;
+  margin: .5rem 0 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font: 12px/1.5 Consolas, Menlo, monospace;
+}
+#warp-test-result:empty { display: none; }
+#warp-missing { color: var(--alert); }
 /* The diagnostic report stays inside the dialog on small screens. */
 #relay-test-dialog { width: min(760px, calc(100vw - 32px)); }
 #relay-test-log {

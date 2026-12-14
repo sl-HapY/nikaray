@@ -42,7 +42,14 @@ class AppLogo extends StatelessWidget {
   );
 }
 
-/// Status colors in strict monochrome grayscale, readable in both themes.
+/// Status colors that read in both themes.
+/// Download and upload wherever traffic is shown: a cool teal and a warm
+/// olive, told apart at a glance and quiet beside the app's violet.
+/// Cloudflare WARP's orange, for what WARP does.
+const warpOrange = Color(0xFFF38020);
+
+const downloadColor = Color(0xFF00A3A8);
+const uploadColor = Color(0xFF9CAF00);
 abstract final class StatusColors {
   static const good = Color(0xFF737373);
   static const busy = Color(0xFF8C8C8C);
@@ -127,16 +134,44 @@ String describeProblem(AppLocalizations l, CoreUnavailable e) =>
     };
 
 /// The color of a real delay: green when quick, amber when slow, red when
-/// very slow.
-Color delayColor(int ms) => ms < delayGoodMs
+/// very slow. [throughWarp]: WARP carries the connections, whose extra
+/// hop puts a working connection well past a second; red only past two.
+Color delayColor(int ms, {bool throughWarp = false}) => ms < delayGoodMs
     ? StatusColors.good
-    : ms < 1000
+    : ms < (throughWarp ? 2000 : 1000)
     ? StatusColors.busy
     : StatusColors.bad;
 
 /// Mozilla lists its recommended location as a country of its own, code
 /// REC (named "Recomended Location").
 bool isRecommendedPlace(String code) => code.toUpperCase() == 'REC';
+
+/// Cloudflare's cloud, its own logo, which stands for WARP.
+class CloudflareLogo extends StatelessWidget {
+  const CloudflareLogo({super.key, this.height, this.color});
+
+  final double? height;
+
+  /// One color for the whole cloud, as on [cloudflareOrange]; its own
+  /// two oranges otherwise.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => SvgPicture.asset(
+    'assets/brand/cloudflare.svg',
+    height: height,
+    fit: BoxFit.contain,
+    colorFilter: color == null
+        ? null
+        : ColorFilter.mode(color!, BlendMode.srcIn),
+  );
+}
+
+/// Cloudflare's orange, the ground of WARP's tile.
+const cloudflareOrange = Color(0xFFF38020);
+
+/// The flag code of WARP alone, which has no country until a test.
+const warpPlace = 'WARP';
 
 /// A location's name for people: the recommended location in the user's
 /// language, otherwise the country's name ([countryName]).
@@ -275,6 +310,7 @@ String failureCodeText(AppLocalizations l, String code) {
     Failure.noNetwork => l.failNoInternet,
     Failure.unreachable => l.failUnreachable,
     Failure.upstreamProxy => l.failUpstreamProxy,
+    Failure.warp => l.failWarp,
     Failure.insideVpn => l.failInsideVpn,
     Failure.refused => l.failRefused,
     Failure.locationRefused => l.failLocationRefused,
@@ -339,6 +375,18 @@ HomePlace homeLocation(
 }) {
   final proxy = status.proxy;
   final exit = status.exit;
+  // Through WARP alone no location is chosen: where WARP leaves, once a
+  // test found it.
+  if (status.warpOnly) {
+    if (connected && exit != null && exit.countryCode.length == 2) {
+      return HomePlace(
+        exit.countryCode,
+        countryName(l, exit.countryCode, exit.countryName),
+        l.warp,
+      );
+    }
+    return HomePlace(warpPlace, l.warp, l.homeLocation);
+  }
   final selection = status.selection.toLowerCase();
   final auto = switch (selection) {
     '' => l.recommendedLocation,
@@ -411,7 +459,18 @@ class CountryFlag extends StatelessWidget {
         ),
       ),
       clipBehavior: Clip.antiAlias,
-      child: isRecommendedPlace(code)
+      child: code == warpPlace
+          // WARP: Cloudflare's own cloud in white on its orange, a tile
+          // as full as a flag's.
+          ? Container(
+              width: width,
+              height: height,
+              alignment: Alignment.center,
+              color: cloudflareOrange,
+              padding: EdgeInsets.symmetric(horizontal: width * 0.1),
+              child: const CloudflareLogo(color: Colors.white),
+            )
+          : isRecommendedPlace(code)
           ? Container(
               width: width,
               height: height,
@@ -481,6 +540,50 @@ const languageNames = {
   'vi': 'Tiếng Việt',
   'bn': 'বাংলা',
 };
+
+/// The flag shown beside each language in the language menus: the country
+/// most of its speakers live in (Brazil for the app's Brazilian
+/// Portuguese, Taiwan for Traditional Chinese).
+const languageFlags = {
+  'en': 'us',
+  'fa': 'ir',
+  'ar': 'sa',
+  'zh': 'cn',
+  'zh_Hant': 'tw',
+  'ru': 'ru',
+  'es': 'es',
+  'pt': 'br',
+  'tr': 'tr',
+  'fr': 'fr',
+  'hu': 'hu',
+  'id': 'id',
+  'az': 'az',
+  'vi': 'vn',
+  'bn': 'bd',
+};
+
+/// A language's name in its own words and font, after its flag.
+class LanguageLabel extends StatelessWidget {
+  const LanguageLabel(this.code, {super.key});
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      CountryFlag(code: languageFlags[code] ?? '', width: 24),
+      const SizedBox(width: 12),
+      Flexible(
+        child: Text(
+          languageNames[code]!,
+          style: languageStyle(code),
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    ],
+  );
+}
 
 /// Bundled UI fonts for English and the Arabic script; other languages
 /// keep the platform typography and its script-specific fallbacks.

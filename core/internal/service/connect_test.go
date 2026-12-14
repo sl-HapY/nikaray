@@ -61,6 +61,29 @@ func TestConnectThatReachedMozillaStaysOn(t *testing.T) {
 	}
 }
 
+// Restart stops the engine and connects again with a new one, on.
+func TestRestartConnectsAgainWithANewEngine(t *testing.T) {
+	d, _ := runLazyDaemon(t)
+	d.Connect()
+	waitForCondition(t, 5*time.Second, func() bool {
+		view, _ := d.StatusView()
+		return view.Pass != nil && !view.ConnectPending
+	})
+	before := d.currentEngine()
+	if before == nil {
+		t.Fatal("no engine")
+	}
+	d.Restart()
+	waitForCondition(t, 5*time.Second, func() bool {
+		engine := d.currentEngine()
+		view, _ := d.StatusView()
+		return engine != nil && engine != before && view.Pass != nil && !view.ConnectPending
+	})
+	if !d.IsOn() || connectFailure(t, d) != "" {
+		t.Fatalf("on %t, reason %q", d.IsOn(), connectFailure(t, d))
+	}
+}
+
 func TestConnectRetriesBeforePublishingFailure(t *testing.T) {
 	oldCheck := netcheck.Check
 	netcheck.Check = func(context.Context) netcheck.Result { return netcheck.Online }
@@ -107,5 +130,28 @@ func TestADaemonSetOffSaysOffBeforeItRuns(t *testing.T) {
 	d.Off()
 	if d.state.Phase != PhaseOff || d.state.Message != "Proxy off" {
 		t.Fatalf("state %q %q before the run", d.state.Phase, d.state.Message)
+	}
+}
+
+// A wake WARP failed (searching, or its tunnel lost) does not use up the
+// connect's retries: WARP keeps at it within the window. Two other failures
+// end the connect.
+func TestConnectKeepsGoingWhileWarpSearches(t *testing.T) {
+	d := newTestDaemon(t)
+	d.Connect()
+	d.mu.Lock()
+	attempt, engine := d.connectAttempt, d.engine
+	d.mu.Unlock()
+	for range 3 {
+		d.noteConnectFailure(engine, attempt, proxy.FailureWarp, false)
+	}
+	if !d.IsOn() {
+		t.Fatal("WARP's failures ended the connect")
+	}
+	for range connectWakeLimit {
+		d.noteConnectFailure(engine, attempt, proxy.FailureUnreachable, false)
+	}
+	if d.IsOn() {
+		t.Fatal("other failures did not end the connect")
 	}
 }

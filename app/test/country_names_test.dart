@@ -16,6 +16,8 @@ const _codes = [
 ];
 
 void main() {
+  test('WARP alone shows where WARP leaves', _warpOnlyPlace);
+
   test('every app language names every country', () {
     for (final language in AppSettings.supportedLanguages) {
       final l = lookupAppLocalizations(AppSettings.localeOf(language));
@@ -149,4 +151,28 @@ void main() {
       'You chose United Kingdom, but your IP is in Germany.',
     );
   });
+}
+
+void _warpOnlyPlace() {
+  final l = lookupAppLocalizations(const Locale('en'));
+  CoreStatus status(Map<String, Object?> exit) => CoreStatus.fromJson({
+    'warp': {'only': true},
+    'proxy': {'country_code': '', 'country_name': 'WARP'},
+    'exit': exit,
+  });
+  // Connected: where WARP leaves, under WARP; never the recommended one.
+  final there = homeLocation(
+    l,
+    status({'ipv4': '104.28.214.161', 'country_code': 'IR'}),
+    connected: true,
+  );
+  expect([there.flag, there.name, there.caption, there.auto], [
+    'IR',
+    'Iran',
+    l.warp,
+    false,
+  ]);
+  // Before a test found the exit, or while off: WARP itself.
+  final before = homeLocation(l, status({}), connected: true);
+  expect([before.flag, before.name], [warpPlace, l.warp]);
 }

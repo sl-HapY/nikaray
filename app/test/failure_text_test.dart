@@ -74,7 +74,7 @@ void main() {
       failureCodeText(fa, Failure.locationRefused),
       'این کشور برای حساب شما باز نیست. کشور دیگری انتخاب کنید.',
     );
-    expect(fa.useRecommendedLocation, 'استفاده از مکان پیشنهادی');
+    expect(fa.useRecommendedLocation, 'استفاده از لوکیشن پیشنهادی');
   });
 
   test('every failure says what happened and what to do', () {
@@ -93,7 +93,7 @@ void main() {
     // Mozilla answers and refuses the country (HTTP 451): not a block.
     expect(
       failureCodeText(fa, Failure.region),
-      'سرویس Mozilla در کشور شما ارائه نمی‌شود.',
+      'سرویس موزیلا در کشور شما ارائه نمی‌شود.',
     );
     expect(fa.noNetwork, isNot(contains('داده')));
   });

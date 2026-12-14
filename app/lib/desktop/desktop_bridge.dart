@@ -99,11 +99,17 @@ class DesktopBridge {
 
   /// Starts [command] at sign-in (the current user's Run key; on Linux, an
   /// XDG autostart entry; on macOS, a LaunchAgent for this app), or not.
-  Future<void> setAutostart({required bool enabled, required String command}) =>
-      _channel.invokeMethod('setAutostart', {
-        'enabled': enabled,
-        'command': command,
-      });
+  /// [icon] is the Linux entry's icon when not the app's own (the
+  /// AppImage's, which is copied out of its mount).
+  Future<void> setAutostart({
+    required bool enabled,
+    required String command,
+    String? icon,
+  }) => _channel.invokeMethod('setAutostart', {
+    'enabled': enabled,
+    'command': command,
+    'icon': ?icon,
+  });
 
   /// Sends the app's web views through the proxy at [address]
   /// ("127.0.0.1:port"), or straight out again when it is null. macOS only

@@ -5,6 +5,7 @@
     <string name="notification_no_network">Tidak ada koneksi internet</string>
     <string name="notification_proxy">Hanya proxy · %1$s</string>
     <string name="notification_stop">Putuskan</string>
+    <string name="notification_restart">Mulai ulang</string>
     <!-- The home-screen widget: its name and description in the widget
          picker, and what its button does (for screen readers). -->
     <string name="widget_label">Sambung cepat</string>

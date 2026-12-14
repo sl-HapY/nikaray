@@ -202,6 +202,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get statusNeedsSignIn => 'সাইন-ইন দরকার';
 
   @override
+  String get statusRefused => 'প্রত্যাখ্যাত';
+
+  @override
   String get statusReserved => 'রিজার্ভ';
 
   @override
@@ -258,7 +261,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'Mozilla এই অ্যাকাউন্টটি গ্রহণ করেনি; পরে আবার চেষ্টা হবে।';
+      'Mozilla এই অ্যাকাউন্টটি গ্রহণ করেনি। আবার এতে সাইন ইন করুন; আবারও প্রত্যাখ্যাত হলে Mozilla এই অ্যাকাউন্টকে VPN দেয় না (প্রায়ই অস্থায়ী ইমেইলের অ্যাকাউন্ট), তাই অন্য অ্যাকাউন্ট যোগ করুন।';
 
   @override
   String get more => 'আরও';
@@ -419,6 +422,10 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String get signInNetwork =>
       'Mozilla-তে পৌঁছানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।';
+
+  @override
+  String get signInDns =>
+      'DNS সাড়া দেয়নি। সেটিংসে সিস্টেম DNS চালু করুন, অথবা সেটিংস রিসেট করুন।';
 
   @override
   String get coreConnecting => 'কোরের সাথে সংযোগ হচ্ছে…';
@@ -701,6 +708,90 @@ class AppLocalizationsBn extends AppLocalizations {
   String get noAnswer => 'সাড়া নেই';
 
   @override
+  String get noLocationAnswered =>
+      'কোনো সার্ভার সাড়া দেয়নি; এই ইন্টারনেটে সার্ভারগুলো ব্লক করা। সেটিংসে WARP চালু করুন, যাতে অ্যাপ এর মাধ্যমে পরীক্ষা করতে পারে।';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'কোনো সার্ভার সাড়া দেয়নি, এমনকি WARP দিয়েও না। অন্য একটি ইন্টারনেট চেষ্টা করুন।';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'কোনো সার্ভার সাড়া দেয়নি। অন্য একটি ইন্টারনেট চেষ্টা করুন।';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'কোনো সার্ভার সাড়া দেয়নি। WARP এখনো পথ খুঁজছে; একটু পরে আবার পরীক্ষা করুন।';
+
+  @override
+  String get dataUsage => 'ডেটা ব্যবহার';
+
+  @override
+  String get usageToday => 'আজ';
+
+  @override
+  String get usageYesterday => 'গতকাল';
+
+  @override
+  String get usageNone => 'এখনও কিছু ব্যবহার হয়নি।';
+
+  @override
+  String get usageDown => 'ডাউনলোড';
+
+  @override
+  String get usageUp => 'আপলোড';
+
+  @override
+  String get usageVpn => 'VPN ট্রাফিক';
+
+  @override
+  String get usageDirect => 'সরাসরি ট্রাফিক';
+
+  @override
+  String get usageReset => 'ডেটা ব্যবহার রিসেট করুন';
+
+  @override
+  String get usageResetTitle => 'ডেটা ব্যবহার রিসেট করুন';
+
+  @override
+  String get usageResetBody =>
+      'সব দিনের ব্যবহারের হিসাব মুছে যাবে এবং তা ফিরিয়ে আনা যাবে না।';
+
+  @override
+  String get usageResetConfirm => 'রিসেট';
+
+  @override
+  String get usageTotal => 'মোট';
+
+  @override
+  String get usageAll => 'সব';
+
+  @override
+  String get usageWeek => 'শেষ ৭ দিন';
+
+  @override
+  String get usageMonth => 'শেষ ৩০ দিন';
+
+  @override
+  String usagePage(int page, int pages) {
+    return 'পৃষ্ঠা $page / $pages';
+  }
+
+  @override
+  String get usageNewer => 'নতুন দিনগুলো';
+
+  @override
+  String get usageOlder => 'পুরোনো দিনগুলো';
+
+  @override
+  String delayProgress(int done, int total) {
+    return '$totalটির মধ্যে $doneটি পরীক্ষা হয়েছে';
+  }
+
+  @override
+  String get stopDelayTest => 'থামান';
+
+  @override
   String testedAgo(String ago) {
     return '$ago পরীক্ষা করা হয়েছে';
   }
@@ -864,7 +955,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'এই তালিকার সাইট ও ঠিকানাগুলো VPN ছাড়া, সরাসরি আপনার নিজের ইন্টারনেটে খোলে। বেছে নেওয়া দেশের নিয়মগুলো আগে থেকেই এখানে আছে: লাইন যোগ, বদল বা মুছতে পারেন। অন্য দেশ বেছে নিলে সেগুলো সেই দেশের নিয়মে বদলে যায়।';
+      'এই তালিকার সাইট ও ঠিকানা VPN ছাড়া, সরাসরি আপনার নিজের ইন্টারনেটে খোলে।';
 
   @override
   String get restoreRegionRules => 'দেশের নিয়ম ফিরিয়ে আনুন';
@@ -874,7 +965,14 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'এই তালিকার সাইট ও ঠিকানাগুলো একেবারেই খোলে না, সরাসরিও না, VPN দিয়েও না: বিজ্ঞাপন বা যেসব সাইট কখনো খুলতে চান না সেগুলোর জন্য।';
+      'এই তালিকার সাইট ও ঠিকানা ব্লক করা হয়: যেমন বিজ্ঞাপন, বা যে সাইট কখনো খুলতে চান না।';
+
+  @override
+  String get proxyRules => 'সবসময় প্রক্সি দিয়ে';
+
+  @override
+  String get proxyRulesHint =>
+      'এই তালিকার সাইট ও ঠিকানা সবসময় প্রক্সি দিয়ে যায়, সরাসরি বা ব্লক তালিকায় থাকলেও।';
 
   @override
   String get rulesTitle => 'নিয়ম';
@@ -887,6 +985,22 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get routingLists => 'Geo ফাইল';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'তালিকায় এমন ট্যাগ নেই বলে বাদ দেওয়া হয়েছে: $rules। অন্য তালিকার উৎসে থাকতে পারে।';
+  }
+
+  @override
+  String get listSourceNoIranTitle => 'ইরানের জন্য এই তালিকা অসম্পূর্ণ';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return '$source-এ ইরানের সাইটের তালিকা নেই, তাই সেগুলো VPN দিয়ে যায়। ইরানের জন্য $better ভালো।';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'তবুও ব্যবহার করুন';
 
   @override
   String get listSource => 'তালিকার উৎস';
@@ -1000,7 +1114,7 @@ class AppLocalizationsBn extends AppLocalizations {
   String get upstreamProxyOn => 'আপস্ট্রিম প্রক্সি চালু আছে';
 
   @override
-  String get upstreamProxyAddress => 'SOCKS5 প্রক্সির ঠিকানা';
+  String get upstreamProxyAddress => 'প্রক্সির ঠিকানা';
 
   @override
   String get upstreamProxyPort => 'পোর্ট';
@@ -1071,7 +1185,7 @@ class AppLocalizationsBn extends AppLocalizations {
   String get showAppModeSwitch => 'দ্রুত VPN মোড পরিবর্তন';
 
   @override
-  String get liveTraffic => 'লাইভ ট্রাফিক';
+  String get liveTraffic => 'বর্তমান গতি';
 
   @override
   String get totalTraffic => 'মোট ট্রাফিক';
@@ -1179,6 +1293,16 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String updateRolledBack(String version) {
     return 'সংস্করণ $version-এ আপডেট শেষ হয়নি, তাই অ্যাপটি আগের সংস্করণে ফিরে গেছে।';
+  }
+
+  @override
+  String updateDenied(String version) {
+    return 'সিস্টেম অ্যাপটিকে তার ফাইল বদলাতে দেয়নি, তাই সংস্করণ $version ইনস্টল হয়নি। এটি ডাউনলোড করে নিজে ইনস্টল করুন।';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'macOS অ্যাপটিকে নিজে থেকে সংস্করণ $version-এ আপডেট হতে দেয়নি। System Settings › Privacy & Security › App Management-এ Arman VPN-কে অনুমতি দিন, অথবা নতুন সংস্করণ ডাউনলোড করুন।';
   }
 
   @override
@@ -1413,8 +1537,23 @@ class AppLocalizationsBn extends AppLocalizations {
   String get modeSelectedAppsHint => 'শুধু নির্বােবিত অ্যাপ';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'নির্বােবিত অ্যাপ  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'VPN দিয়ে $countটি অ্যাপ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'সরাসরি $countটি অ্যাপ',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1663,13 +1802,13 @@ class AppLocalizationsBn extends AppLocalizations {
   String get programFiles => 'প্রোগ্রাম';
 
   @override
-  String get tunProgramAll => 'সব ট্রাফিক';
+  String get tunProgramAll => 'সব ট্রাফিক সরাসরি';
 
   @override
   String get tunProgramAllHint => 'পুরো প্রোগ্রাম সরাসরি সংযোগ করে।';
 
   @override
-  String get tunProgramUdp => 'শুধু UDP';
+  String get tunProgramUdp => 'শুধু UDP সরাসরি';
 
   @override
   String get tunProgramUdpHint => 'শুধু এর UDP সরাসরি যায়; বাকিটা VPN দিয়ে।';
@@ -1680,6 +1819,16 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return '$program-এর UDP ট্রাফিক VPN দিয়ে যায় না।';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'আপস্ট্রিম প্রক্সি $address এই কম্পিউটারেই আছে, কিন্তু এর প্রোগ্রাম পাওয়া যায়নি। এটিকে “VPN এড়িয়ে চলা প্রোগ্রাম”-এ যোগ করুন (সেটিংস, TUN), নইলে এর সংযোগ আবার VPN-এ ফিরে আসে।';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'আপস্ট্রিম প্রক্সি $address এই কম্পিউটারেই আছে, আর TUN মোডে এর সংযোগ আবার VPN-এ ফিরে আসে। সিস্টেম প্রক্সি মোড বা অন্য ডিভাইসের প্রক্সি ব্যবহার করুন।';
   }
 
   @override
@@ -2054,4 +2203,197 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get xrayFreeEmpty => 'No free configs found in configs.json yet.';
+
+  @override
+  String get warp => 'WARP';
+
+  @override
+  String get warpHint =>
+      'আপনার নেটওয়ার্ক Mozilla ব্লক করলে সংযোগ Cloudflare-এর WARP দিয়ে যায়।';
+
+  @override
+  String get warpUnavailable => 'এই সংস্করণে WARP নেই।';
+
+  @override
+  String get warpServer => 'WARP সার্ভার';
+
+  @override
+  String get warpSitesSee => 'সাইট যা দেখে';
+
+  @override
+  String get warpLog => 'WARP লগ';
+
+  @override
+  String get warpHelped => 'WARP দিয়ে সংযুক্ত';
+
+  @override
+  String get warpNetwork => 'আপনার নেটওয়ার্ক';
+
+  @override
+  String get warpTest => 'WARP পরীক্ষা';
+
+  @override
+  String get warpTesting => 'পরীক্ষা হচ্ছে…';
+
+  @override
+  String get warpTestFailed => 'কাজ করেনি';
+
+  @override
+  String get connRouteWarp => 'WARP';
+
+  @override
+  String get warpExit => 'WARP-এর নিজস্ব প্রস্থান';
+
+  @override
+  String get warpLogCopy => 'লগ কপি করুন';
+
+  @override
+  String get warpLogClear => 'লগ মুছুন';
+
+  @override
+  String get warpPath => 'সংযোগের পথ';
+
+  @override
+  String get warpOnlyWarnTitle => 'শুধু WARP চালু করবেন?';
+
+  @override
+  String get warpOnlyWarn =>
+      'Mozilla ব্যবহার হবে না, আর সব সংযোগ WARP দিয়ে যাবে। আপনি কি নিশ্চিত?';
+
+  @override
+  String get warpOnlyConfirm => 'চালু করুন';
+
+  @override
+  String get warpAdvanced => 'WARP সেটিংস';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'chatgpt.com-এর মতো একটি ডোমেইন দিন';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid => '162.159.198.1:443-এর মতো IP ও পোর্ট দিন';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'প্রস্তাবিত নাম';
+
+  @override
+  String get warpSniInUse => 'এখন ব্যবহৃত';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => '576 থেকে 1500 এর মধ্যে একটি সংখ্যা';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'শুধু HTTP/3-এ';
+
+  @override
+  String get warpServices => 'WARP দিয়ে যাওয়া অ্যাপ';
+
+  @override
+  String get warpServicesHint =>
+      'এখানে যা বেছে নেন বা যোগ করেন, তা Mozilla-র বদলে WARP দিয়ে যায়। WARP সংযুক্ত না থাকলে Mozilla দিয়ে যায়।';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => 'অন্য সাইট';
+
+  @override
+  String get warpRulesHint => 'ডোমেইন বা IP, প্রতি লাইনে একটি';
+
+  @override
+  String get warpOtherPorts => 'যে পোর্ট Mozilla সমর্থন করে না';
+
+  @override
+  String get warpOtherPortsHint =>
+      'এই পোর্টগুলোর TCP ও UDP ট্রাফিক WARP দিয়ে যায়।';
+
+  @override
+  String get failWarp => 'WARP সংযোগের পথ খুঁজছে। অনুগ্রহ করে অপেক্ষা করুন।';
+
+  @override
+  String get upstreamProxyTest => 'পরীক্ষা';
+
+  @override
+  String get upstreamProxyWorks => 'প্রক্সি কাজ করছে';
+
+  @override
+  String get upstreamProxyNoAnswer =>
+      'এই প্রক্সি দিয়ে কোনো উত্তর আসেনি। ঠিকানা, পোর্ট ও লগইন যাচাই করুন।';
+
+  @override
+  String get warpMode => 'WARP মোড';
+
+  @override
+  String get warpModeAuto => 'স্বয়ংক্রিয়';
+
+  @override
+  String get warpModeAutoHint =>
+      'প্রথমে সরাসরি Mozilla-তে যুক্ত হয়, না হলে WARP দিয়ে।';
+
+  @override
+  String get warpModeAlways => 'সবসময় WARP দিয়ে';
+
+  @override
+  String get warpModeAlwaysHint => 'Mozilla-র সংযোগ সবসময় WARP দিয়ে যায়।';
+
+  @override
+  String get warpModeOnly => 'শুধু WARP';
+
+  @override
+  String get warpModeOnlyHint => 'Mozilla বাদ পড়ে এবং সবকিছু WARP দিয়ে যায়।';
+
+  @override
+  String get warpModeOff => 'বন্ধ';
+
+  @override
+  String get warpModeOffHint => 'WARP ব্যবহার হয় না।';
+
+  @override
+  String get failWarpGaveUp => 'WARP সংযুক্ত হতে পারেনি। আবার চেষ্টা করুন।';
+
+  @override
+  String get resetSettings => 'সেটিংস রিসেট করুন';
+
+  @override
+  String get resetSettingsText =>
+      'আপনি কি নিশ্চিত যে ডিফল্ট সেটিংসে ফিরে যেতে চান?';
+
+  @override
+  String get reset => 'রিসেট';
+
+  @override
+  String get resetSettingsDone => 'সেটিংস রিসেট হয়েছে';
 }

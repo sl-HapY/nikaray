@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -129,7 +130,10 @@ type StatusView struct {
 	// app says so at once instead of waiting for a test to fail.
 	NoNetwork bool `json:"no_network,omitempty"`
 	// UpstreamProxy is the address of the user's SOCKS5 proxy while it is on.
-	UpstreamProxy string               `json:"upstream_proxy,omitempty"`
+	UpstreamProxy string `json:"upstream_proxy,omitempty"`
+	// Warp is the WARP engine: whether this build has it, and, while
+	// network.warp_enabled is on, whether its tunnel works now.
+	Warp          WarpStatus           `json:"warp"`
 	SelectionName string               `json:"selection_name,omitempty"`
 	Pass          *proxy.RuntimeStatus `json:"pass,omitempty"`
 	ActiveAccount *AccountView         `json:"active_account,omitempty"`
@@ -224,6 +228,7 @@ func (d *Daemon) StatusView() (StatusView, error) {
 	view.NetworkChangedAt = d.networkChangedAt
 	view.NoNetwork = netstate.ReportedDown()
 	view.UpstreamProxy = cfg.Network.UpstreamProxyInUse()
+	view.Warp = warpStatus(cfg.Network)
 	if code := strings.ToUpper(cfg.Proxy.Country); len(code) == 2 {
 		view.SelectionName = d.countryNameLocked(code)
 	}
@@ -529,6 +534,18 @@ func (s *dashboardServer) handleSettingsPut(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// handleSettingsReset puts the connection's settings back at their
+// defaults (config.ResetConnection) and applies them as a save does.
+func (s *dashboardServer) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
+	change, err := s.d.updateSettings(config.ResetConnection(s.d.config()), nil)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	logx.Info("settings: the connection's settings were reset to their defaults")
+	writeJSON(w, http.StatusOK, map[string]bool{"saved": true, "proxy_restarted": change.restartEngine})
+}
+
 type locationView struct {
 	Code        string `json:"code"`
 	Name        string `json:"name"`
@@ -572,11 +589,15 @@ func (s *dashboardServer) handleLocations(w http.ResponseWriter, r *http.Request
 			out[i].PingMS, out[i].PingError = p.PingMS, p.Error
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"locations": out, "pinged_at": pingedAt, "firefox_version": s.d.knownFirefoxVersion()})
+	writeJSON(w, http.StatusOK, map[string]any{"locations": out, "pinged_at": pingedAt, "pinged_through_warp": s.d.pingsViaWarp(), "firefox_version": s.d.knownFirefoxVersion()})
 }
 
 // handleLocationPing measures every location's latency; the result is
-// sorted by latency and kept for GET /locations.
+// sorted by latency and kept for GET /locations. With stream it answers in
+// NDJSON as the measurement goes: {type: start, codes} with the locations
+// measured, in order; {type: location, location} for each one as its
+// result comes; and last {type: result, result} with what the plain answer holds. A client that
+// closes the connection stops the measurement.
 func (s *dashboardServer) handleLocationPing(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		// Codes limits the test to these locations (the dashboard's tab).
@@ -584,17 +605,53 @@ func (s *dashboardServer) handleLocationPing(w http.ResponseWriter, r *http.Requ
 		// Fresh measures every location, slow ones too: a person pressed
 		// the button. Without it a measurement the page starts by itself
 		// keeps the last figure of a location that was slow lately.
-		Fresh bool `json:"fresh"`
+		Fresh  bool `json:"fresh"`
+		Stream bool `json:"stream"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	pings, pingedAt, err := s.d.PingAll(r.Context(), in.Codes, in.Fresh)
-	if err != nil {
-		writeError(w, http.StatusConflict, err.Error())
-		return
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	var (
+		progress PingProgress
+		started  bool
+	)
+	encoder := json.NewEncoder(w)
+	emit := func(v any) {
+		if !started {
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			w.Header().Set("Cache-Control", "no-store")
+			started = true
+		}
+		if encoder.Encode(v) != nil {
+			cancel()
+			return
+		}
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"locations": pings, "pinged_at": pingedAt, "target": proxy.PingTarget})
+	if in.Stream {
+		progress.Start = func(codes []string) {
+			emit(map[string]any{"type": "start", "codes": codes})
+		}
+		progress.Update = func(p proxy.LocationPing) {
+			emit(map[string]any{"type": "location", "location": p})
+		}
+	}
+	pings, pingedAt, err := s.d.PingAll(ctx, in.Codes, in.Fresh, progress)
+	result := map[string]any{"locations": pings, "pinged_at": pingedAt, "pinged_through_warp": s.d.pingsViaWarp(), "target": proxy.PingTarget}
+	switch {
+	case err != nil && !started:
+		writeError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		emit(map[string]any{"type": "error", "error": err.Error()})
+	case in.Stream:
+		emit(map[string]any{"type": "result", "result": result})
+	default:
+		writeJSON(w, http.StatusOK, result)
+	}
 }
 
 func (s *dashboardServer) handleConnectionTest(w http.ResponseWriter, r *http.Request) {
@@ -720,13 +777,45 @@ func (d *Daemon) runConnectionTest(engine *proxyEngine, upstream upstreamOpener,
 			rel()
 		}
 	}
+	// Mozilla connected but the test site's answer failed (an EOF, a reset):
+	// right after Mozilla connects its exit refuses some connections for a
+	// moment, so one more try decides.
+	if !result.OK && result.ErrorCode == proxy.FailureTestSite && d.currentEngine() == engine {
+		time.Sleep(testSiteRetry)
+		if again := engine.reserve(); again != nil {
+			result = proxy.RunConnectionTest(again, proxy.ConnectionTestURL, exitCheckTimeout, proxy.ConnectionTestTimeout)
+			engine.releaseFunc()()
+		}
+	}
+	// Right after a network change a test fails while the new network's
+	// routes and address come up; the app would show the connection as
+	// broken for the seconds until the next test passed.
+	result = settleTest(result, func() bool {
+		return d.networkSettling() && d.currentEngine() == engine
+	}, func() (proxy.ConnectionTestResult, bool) {
+		again := engine.reserve()
+		if again == nil {
+			return proxy.ConnectionTestResult{}, false
+		}
+		defer engine.releaseFunc()()
+		return proxy.RunConnectionTest(again, proxy.ConnectionTestURL, exitCheckTimeout, proxy.ConnectionTestTimeout), true
+	})
 	if !result.OK {
 		result.ErrorCode = checkedFailure(result.ErrorCode)
 	}
 	exit := result.Exit()
 	d.mu.Lock()
+	if d.engine == engine && passStands(d.lastTest, d.lastPassAt, result) {
+		passed := *d.lastTest
+		d.mu.Unlock()
+		logx.Debug("connection test failed while another one passed; the pass stands reason=%s err=%s", why, result.Error)
+		return passed
+	}
 	if d.engine == engine && !d.off {
 		d.lastTest = &result
+		if result.OK {
+			d.lastPassAt = time.Now()
+		}
 		if exit.IP() != "" {
 			d.exit = &exit
 		}
@@ -739,7 +828,17 @@ func (d *Daemon) runConnectionTest(engine *proxyEngine, upstream upstreamOpener,
 		}
 		return result
 	}
-	logx.Info("connection test passed reason=%s total_ms=%d tunnel_ms=%d ipv4=%s ipv6=%s place=%q", why, result.TotalMS, result.TunnelMS, result.ExitIPv4, result.ExitIPv6, exit.Place())
+	if engine.mode != config.EngineXray && !warpActive.Load() {
+		// Mozilla works now: WARP's identity is made for a day it does not.
+		go d.provisionWarp()
+	}
+	// The app asks for a test as the proxy connects, right after the one
+	// the proxy runs itself: the same answer again is not logged twice.
+	logPass := logx.Info
+	if d.testPassRepeats(exit.Place(), time.Now()) {
+		logPass = logx.Debug
+	}
+	logPass("connection test passed reason=%s total_ms=%d tunnel_ms=%d ipv4=%s ipv6=%s place=%q", why, result.TotalMS, result.TunnelMS, result.ExitIPv4, result.ExitIPv6, exit.Place())
 	if engine.mode != config.EngineXray {
 		if selected, _ := engine.selection(); selected.CountryCode != "" && exit.CountryCode != "" && !strings.EqualFold(selected.CountryCode, exit.CountryCode) && !selected.IsRecommended() {
 			code := selected.CountryCode
@@ -747,6 +846,63 @@ func (d *Daemon) runConnectionTest(engine *proxyEngine, upstream upstreamOpener,
 		}
 	}
 	return result
+}
+
+// networkSettle is how long after a network change a failed connection
+// test is put down to the network settling and run again
+// (testSettleRetry apart): measured on phones, a test right after a
+// change of Wi-Fi or mobile data failed and the next, 5 to 10 s later,
+// passed.
+var (
+	networkSettle   = 20 * time.Second
+	testSettleRetry = 3 * time.Second
+)
+
+// passStands reports whether the failed test result leaves last, the
+// recorded test, in place: last passed, and was recorded at passedAt after
+// result started. Two tests run at once as the proxy connects, the proxy's
+// own and the app's, and one connection failing at Mozilla's exit while the
+// other got through says nothing against the connection.
+func passStands(last *proxy.ConnectionTestResult, passedAt time.Time, result proxy.ConnectionTestResult) bool {
+	return !result.OK && last != nil && last.OK && passedAt.After(result.At)
+}
+
+// testSiteRetry is the wait before a test whose site failed through
+// Mozilla is run once more.
+var testSiteRetry = time.Second
+
+// networkSettling reports whether the network changed within networkSettle.
+func (d *Daemon) networkSettling() bool {
+	d.mu.Lock()
+	changed := d.networkChangedAt
+	d.mu.Unlock()
+	return !changed.IsZero() && time.Since(changed) < networkSettle
+}
+
+// settleTest runs a failed test again (again) while settling says the
+// network is still settling, and returns the last result: a pass, or the
+// failure that remained once it settled. again's false gives up.
+func settleTest(result proxy.ConnectionTestResult, settling func() bool, again func() (proxy.ConnectionTestResult, bool)) proxy.ConnectionTestResult {
+	for !result.OK && settling() {
+		logx.Debug("connection test failed while the network settles after a change; testing again in %s err=%s", testSettleRetry, result.Error)
+		time.Sleep(testSettleRetry)
+		next, ok := again()
+		if !ok {
+			break
+		}
+		result = next
+	}
+	return result
+}
+
+// testPassRepeats notes a passed connection test at place and reports
+// whether one passed at the same place less than a minute before.
+func (d *Daemon) testPassRepeats(place string, now time.Time) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	repeats := place == d.testPassPlace && now.Sub(d.testPassAt) < time.Minute
+	d.testPassPlace, d.testPassAt = place, now
+	return repeats
 }
 
 // handleAppExit stops the proxy and ends the process hosting it (the tray).
@@ -872,8 +1028,8 @@ func (d *Daemon) SetSystemProxy(mode string) error {
 	return nil
 }
 
-// handleSetLocation selects a location: a country code, "fastest", or ""
-// for the recommended location. It clears an exact server.
+// handleSetLocation selects a location: a country code, "fastest", "" for
+// the recommended location, or WarpLocation. It clears an exact server.
 func (s *dashboardServer) handleSetLocation(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Country string `json:"country"`
@@ -888,12 +1044,25 @@ func (s *dashboardServer) handleSetLocation(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string]bool{"saved": true})
 }
 
+// WarpLocation is the location that sends everything through WARP alone,
+// for now (warpChosen): it is not saved in proxy.country.
+const WarpLocation = "warp"
+
 // SetLocation stores proxy.country and restarts the engine when it changed.
 // A given-up connect's failure (connect_failure) was about the location
-// before, so another location clears it.
+// before, so another location clears it. WarpLocation chooses WARP for
+// now; a location of Mozilla's leaves WARP alone, the saved
+// network.warp_only too.
 func (d *Daemon) SetLocation(country string) error {
+	if strings.EqualFold(strings.TrimSpace(country), WarpLocation) {
+		return d.chooseWarp(true)
+	}
+	if err := d.chooseWarp(false); err != nil {
+		return err
+	}
 	prev := d.config()
 	cfg := prev
+	cfg.Network.WarpOnly = false
 	cfg.Proxy.Country = strings.TrimSpace(country)
 	if strings.EqualFold(cfg.Proxy.Country, serverlist.RecommendedCountryCode) {
 		cfg.Proxy.Country = ""
@@ -981,4 +1150,30 @@ func hostIsLoopbackListen(addr string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// WarpStatus is WARP's state in GET /api/status: whether this build has the
+// engine, whether WARP may be used (network.warp_enabled), whether the
+// connections go through it now, and whether its tunnel works.
+type WarpStatus struct {
+	Available bool `json:"available"`
+	// Only: everything goes through WARP alone, never Mozilla.
+	Only bool `json:"only"`
+	// Chosen: because WARP is the location chosen for now (WarpLocation),
+	// not network.warp_only.
+	Chosen bool `json:"chosen,omitempty"`
+	On     bool `json:"on"`
+	Active bool `json:"active"`
+	Ready  bool `json:"ready"`
+	// Starting: a connection waits for WARP to come up (a search on a new
+	// network can take a minute or two).
+	Starting bool `json:"starting,omitempty"`
+	// Ways are the ways this build reaches WARP's gateways by, for
+	// network.warp_way.
+	Ways []string `json:"ways,omitempty"`
+	// SNINames are the server names the app suggests for network.warp_sni:
+	// the update manifest's, then the build's own; SNI is the one the
+	// engine uses now, when it chose one.
+	SNINames []string `json:"sni_names,omitempty"`
+	SNI      string   `json:"sni,omitempty"`
 }

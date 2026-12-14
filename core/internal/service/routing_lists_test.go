@@ -1,8 +1,10 @@
 package service
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -39,14 +41,29 @@ func writeTestGeoSite(t *testing.T, dir string, tags map[string][]string) {
 	}
 }
 
-// Lists that are present and current but miss a tag a rule needs are the
-// wrong lists, whatever put them there. Neither the staleness check nor the
-// source check notices, because a missing source record is taken to mean
-// the files came from the default source. Without a forced refetch routing
-// would stay broken until the files simply aged out, which is what users on
-// region "ir" with another source's list hit (their logs, 2026-11-15:
-// `geosite.dat has no tag "ir"`).
-func TestRoutingAsksForAFreshListWhenATagIsMissing(t *testing.T) {
+// takeRefetch reports whether applyRouting asked for a download, and
+// consumes the ask and the wake as the update loop does.
+func takeRefetch(d *Daemon) bool {
+	d.routing.mu.Lock()
+	asked := d.routing.refetch
+	d.routing.refetch = false
+	d.routing.mu.Unlock()
+	select {
+	case <-d.routing.wake:
+	default:
+	}
+	return asked
+}
+
+// Lists that are present and current but miss a tag a rule needs may be
+// the wrong lists, whatever put them there: neither the staleness check nor
+// the source check notices, because a missing source record is taken to
+// mean the files came from the default source. So one download is asked
+// for, and only one: after it the lists still miss the tag (the source has
+// none, as Loyalsoldier's has no geosite:ir), and asking again after each
+// download was an endless loop that cost a user 20 GB in two days
+// (2026-12-03). Meanwhile the rule is left out, not the whole routing.
+func TestRoutingAsksForAFreshListOnceWhenATagIsMissing(t *testing.T) {
 	d := newTestDaemon(t)
 	dir := d.paths.RoutingDir
 
@@ -66,43 +83,78 @@ func TestRoutingAsksForAFreshListWhenATagIsMissing(t *testing.T) {
 	cfg := config.Routing{
 		Enabled:    true,
 		Region:     "ir",
-		Direct:     []string{"geosite:ir"},
+		Direct:     []string{"geosite:ir", "geoip:ir"},
 		GeoSiteURL: routing.DefaultGeoSiteURL,
 		GeoIPURL:   routing.DefaultGeoIPURL,
 	}
 	d.applyRouting(cfg)
-
-	d.routing.mu.Lock()
-	problem, router, refetch := d.routing.err, d.routing.router, d.routing.refetch
-	d.routing.mu.Unlock()
-
-	if router != nil || problem == "" {
-		t.Fatal("a rule whose tag is absent must leave routing unbuilt and say so")
+	if !takeRefetch(d) {
+		t.Fatal("lists of unknown origin that miss a tag must ask for one download")
 	}
-	if !refetch {
-		t.Fatal("unusable lists must ask for one download, or routing stays broken")
+	// The rule is left out, the others work, and the view says which.
+	if r := d.currentRouter(); r == nil || r.Decide(context.Background(), "2.144.0.1", nil) != routing.Direct {
+		t.Fatal("routing stopped for one missing tag")
 	}
-	select {
-	case <-d.routing.wake:
-	default:
-		t.Fatal("the update loop was not woken")
+	if view := d.routingView(); !view.Active || !slices.Equal(view.MissingTags, []string{"geosite:ir"}) {
+		t.Fatalf("view %+v", view)
 	}
 
-	// The ask is consumed once, so a failing download cannot spin.
-	d.routing.mu.Lock()
-	d.routing.refetch = false
-	d.routing.mu.Unlock()
+	// The download brought the same lists (as updateRoutingLists applies
+	// them again): no more asks, however often it is applied.
+	for range 3 {
+		d.applyRouting(cfg)
+		if takeRefetch(d) {
+			t.Fatal("the same missing tag asked for another download: a loop")
+		}
+	}
 
-	// With the right list the router builds and asks for nothing.
+	// Lists the record says came from the source set give the same tags
+	// again: no download at all.
+	d2 := newTestDaemon(t)
+	writeTestGeoSite(t, d2.paths.RoutingDir, map[string][]string{"category-ir": {"example.ir"}})
+	writeTestGeoIP(t, d2, map[string][]string{"ir": {"2.144.0.0/14"}})
+	record := routing.DefaultGeoSiteURL + "\n" + routing.DefaultGeoIPURL + "\n"
+	if err := os.WriteFile(filepath.Join(d2.paths.RoutingDir, "lists-source.txt"), []byte(record), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d2.applyRouting(cfg)
+	if takeRefetch(d2) {
+		t.Fatal("lists from the source set asked for a download that brings them again")
+	}
+
+	// With the right list everything builds, nothing is missing, and a
+	// later problem may ask once again.
 	writeTestGeoSite(t, dir, map[string][]string{"ir": {"example.ir"}})
 	d.applyRouting(cfg)
-	d.routing.mu.Lock()
-	problem, router, refetch = d.routing.err, d.routing.router, d.routing.refetch
-	d.routing.mu.Unlock()
-	if router == nil || problem != "" {
-		t.Fatalf("the router should build from a list that has the tag: %s", problem)
+	if takeRefetch(d) || len(d.routingView().MissingTags) != 0 {
+		t.Fatal("a working list asked for a download, or still misses a tag")
 	}
-	if refetch {
-		t.Fatal("a working list must not ask for a download")
+	writeTestGeoSite(t, dir, map[string][]string{"category-ir": {"example.ir"}})
+	d.applyRouting(cfg)
+	if !takeRefetch(d) {
+		t.Fatal("a new problem did not ask for its one download")
+	}
+}
+
+// Lists that cannot be read at all leave routing unbuilt, and ask for one
+// download, not one after each.
+func TestUnreadableListsAskOnce(t *testing.T) {
+	d := newTestDaemon(t)
+	dir := d.paths.RoutingDir
+	writeTestGeoIP(t, d, map[string][]string{"ir": {"2.144.0.0/14"}})
+	if err := os.WriteFile(filepath.Join(dir, routing.GeoSiteFile), []byte{0x0a, 0xff}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Routing{Enabled: true, Direct: []string{"geosite:ir"}, GeoSiteURL: routing.DefaultGeoSiteURL, GeoIPURL: routing.DefaultGeoIPURL}
+	d.applyRouting(cfg)
+	if d.currentRouter() != nil || d.routingView().Error == "" {
+		t.Fatal("an unreadable list built a router")
+	}
+	if !takeRefetch(d) {
+		t.Fatal("an unreadable list did not ask for a download")
+	}
+	d.applyRouting(cfg)
+	if takeRefetch(d) {
+		t.Fatal("the same unreadable list asked again: a loop")
 	}
 }

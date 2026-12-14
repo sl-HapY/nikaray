@@ -9,6 +9,22 @@ AppRouting routing() => AppRouting(
 );
 
 void main() {
+  test('the count is of the chosen apps on the phone, as the page shows', () {
+    final r = AppRouting(
+      onlyChosen: false,
+      bypass: {'my.bank', 'ir.bale', 'gone.app', 'old.suggested'},
+      only: {'org.telegram', 'gone.too'},
+      suggested: {},
+      missing: {'gone.app', 'old.suggested', 'gone.too'},
+    );
+    expect(r.chosenCount, 2);
+    // Still kept: a reinstalled app is chosen again.
+    expect(r.checked('gone.app'), isTrue);
+    expect(r.chosenPackages, contains('gone.app'));
+    r.onlyChosen = true;
+    expect(r.chosenCount, 1);
+  });
+
   test('suggested apps are not forced; the button selects them', () {
     final r = routing();
     // Only what the user chose is checked.
@@ -43,6 +59,20 @@ void main() {
     r.toggle('org.telegram', true);
     expect(r.only, {'org.telegram'});
     expect(r.bypass, {'my.bank'});
+  });
+
+  test('the home page calls only the apps that use the VPN selected', () {
+    // The region's apps checked by themselves bypass the VPN: all the
+    // others use it, which is not "Selected apps".
+    final r = routing();
+    expect(r.homeMode(enabled: true), 'bypass');
+    expect(r.homeMode(enabled: false), 'all');
+    r.onlyChosen = true;
+    expect(r.homeMode(enabled: true), 'selected');
+    expect(r.chosenCount, 0);
+    r.onlyChosen = false;
+    r.toggle('my.bank', false);
+    expect(r.homeMode(enabled: true), 'bypass');
   });
 
   test('the key changes with the choice', () {

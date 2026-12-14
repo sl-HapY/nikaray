@@ -2,7 +2,7 @@ name: arman_vpn
 description: "Cross-platform shell for the Go VPN core"
 publish_to: 'none'
 
-version: 1.0.21+159
+version: 1.0.25+286
 
 environment:
   sdk: ^3.13.5
@@ -36,6 +36,8 @@ flutter:
     # Country flags from flag-icons (MIT, assets/flags/LICENSE), the same
     # SVG files as the core's web dashboard.
     - assets/flags/
+    # Cloudflare's cloud, which stands for WARP (its own logo).
+    - assets/brand/cloudflare.svg
     - assets/fonts/Inter/OFL.txt
 
   fonts:

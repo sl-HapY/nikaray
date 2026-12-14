@@ -12,6 +12,7 @@ import 'announcement_panel.dart';
 import 'accounts_page.dart';
 import 'logs_page.dart';
 import 'overview_page.dart';
+import 'reset_settings.dart';
 import 'servers_page.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
@@ -115,6 +116,14 @@ class _MobileShellState extends State<MobileShell> {
         section: SettingsSection.upstreamProxy,
       ),
     );
+    void openWarp() => _push(
+      l.warp,
+      () => SettingsPage(
+        core: core,
+        settings: settings,
+        section: SettingsSection.warp,
+      ),
+    );
     final page =
         widget.noCore ??
         (_tab == 0
@@ -128,6 +137,7 @@ class _MobileShellState extends State<MobileShell> {
                 onOpenUpstreamProxy: openUpstreamProxy,
                 onOpenAbout: () =>
                     _push(l.navAbout, () => AboutPage(core: core)),
+                onOpenWarp: openWarp,
                 phone: true,
               )
             : _readable(
@@ -242,9 +252,17 @@ class _SettingsListState extends State<_SettingsList> {
   final _search = TextEditingController();
   late int _settingsTab = widget.core.status?.isXrayMode == true ? 1 : 0;
 
+  /// On a TV the remote passes the search by: the field opens the keyboard
+  /// as soon as it has the focus, and the keyboard then holds the remote.
+  /// Its search icon, a button there, opens it.
+  final _searchFocus = FocusNode(
+    skipTraversal: Platform.isAndroid && AndroidCore.isTv,
+  );
+
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -298,6 +316,8 @@ class _SettingsListState extends State<_SettingsList> {
       SettingsSection.connection,
       SettingsSection.routing,
       SettingsSection.dns,
+      SettingsSection.usage,
+      SettingsSection.warp,
       SettingsSection.relay,
       SettingsSection.fragment,
       SettingsSection.upstreamProxy,
@@ -349,7 +369,8 @@ class _SettingsListState extends State<_SettingsList> {
             Icons.vpn_lock_outlined,
             l.sectionConnection,
           ),
-          section(SettingsSection.relay, Icons.cloud_outlined, l.apiRelay),
+          section(SettingsSection.warp, Icons.cloud_outlined, l.warp),
+          section(SettingsSection.relay, Icons.cloud_sync_outlined, l.apiRelay),
           section(
             SettingsSection.fragment,
             Icons.content_cut_rounded,
@@ -363,23 +384,29 @@ class _SettingsListState extends State<_SettingsList> {
         ]),
       // Common app-level settings shared across both tabs.
       ?group(l.groupApp, [
-        if (!Platform.isAndroid)
           section(
-            SettingsSection.advanced,
-            Icons.build_outlined,
-            l.sectionAdvanced,
+            SettingsSection.usage,
+            Icons.data_usage_rounded,
+            l.dataUsage,
           ),
-        row(
-          Icons.receipt_long_outlined,
-          l.navLogs,
-          () => push(l.navLogs, () => LogsPage(core: core)),
-        ),
-        row(
-          Icons.info_outline_rounded,
-          l.navAbout,
-          () => push(l.navAbout, () => AboutPage(core: core)),
-        ),
-      ]),
+          if (!Platform.isAndroid)
+            section(
+              SettingsSection.advanced,
+              Icons.build_outlined,
+              l.sectionAdvanced,
+            ),
+          row(
+            Icons.receipt_long_outlined,
+            l.navLogs,
+            () => push(l.navLogs, () => LogsPage(core: core)),
+          ),
+          row(
+            Icons.info_outline_rounded,
+            l.navAbout,
+            () => push(l.navAbout, () => AboutPage(core: core)),
+          ),
+          (l.resetSettings, ResetSettingsTile(core: core)),
+        ]),
     ];
     final theme = Theme.of(context);
     final unifiedRows = <Widget>[];
@@ -440,12 +467,19 @@ class _SettingsListState extends State<_SettingsList> {
           padding: const EdgeInsets.only(top: 4),
           child: TextField(
             controller: _search,
+            focusNode: _searchFocus,
             onChanged: (v) => setState(() => _query = foldForSearch(v)),
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               isDense: true,
               hintText: l.search,
-              prefixIcon: const Icon(Icons.search_rounded),
+              prefixIcon: _searchFocus.skipTraversal
+                  ? IconButton(
+                      tooltip: l.search,
+                      icon: const Icon(Icons.search_rounded),
+                      onPressed: _searchFocus.requestFocus,
+                    )
+                  : const Icon(Icons.search_rounded),
               suffixIcon: _search.text.isEmpty
                   ? null
                   : IconButton(

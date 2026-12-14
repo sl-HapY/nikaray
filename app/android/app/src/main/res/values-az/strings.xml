@@ -5,6 +5,7 @@
     <string name="notification_no_network">İnternet bağlantısı yoxdur</string>
     <string name="notification_proxy">Yalnız proksi · %1$s</string>
     <string name="notification_stop">Bağlantını kəs</string>
+    <string name="notification_restart">Yenidən başlat</string>
     <!-- The home-screen widget: its name and description in the widget
          picker, and what its button does (for screen readers). -->
     <string name="widget_label">Sürətli qoşulma</string>

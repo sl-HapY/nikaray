@@ -248,6 +248,33 @@ class CoreApi {
     await _json('POST', '/api/test', const {}, _slow),
   );
 
+  /// WARP's state and its engine's last log lines.
+  Future<WarpInfo> warp() async =>
+      WarpInfo.fromJson(await _json('GET', '/api/warp'));
+
+  /// Forgets the WARP engine's log lines.
+  /// Tests an upstream proxy as the form holds it, saved or not.
+  Future<UpstreamTest> upstreamProxyTest({
+    required String type,
+    required String address,
+    required String username,
+    required String password,
+  }) async => UpstreamTest.fromJson(
+    await _json('POST', '/api/upstream-proxy/test', {
+      'type': type,
+      'address': address,
+      'username': username,
+      'password': password,
+    }, _slow),
+  );
+
+  Future<void> clearWarpLog() => _json('POST', '/api/warp/clear', const {});
+
+  /// Sends one request through WARP, starting it for the test if needed.
+  Future<WarpTest> warpTest() async => WarpTest.fromJson(
+    await _json('POST', '/api/warp/test', const {}, _slowest),
+  );
+
   /// Measures the delay again; [status] shows it.
   Future<void> delay() => _json('POST', '/api/delay', const {}, _slow);
 
@@ -341,6 +368,11 @@ class CoreApi {
 
   Future<void> saveSettings(Map<String, Object?> config) =>
       _json('PUT', '/api/settings', {'config': config});
+
+  /// Puts the connection's settings back at their defaults; the location,
+  /// the routing, and the accounts stay.
+  Future<void> resetSettings() =>
+      _json('POST', '/api/settings/reset', const {});
 
   /// Sets system_proxy.mode: set or clear.
   Future<void> setSystemProxy(String mode) =>
@@ -450,10 +482,12 @@ class CoreApi {
     required String name,
     required String url,
     bool autoUpdate = true,
+    int? autoUpdateMinutes,
   }) => _json('POST', '/api/xray/subscriptions', {
     'name': name,
     'url': url,
     'auto_update': autoUpdate,
+    'auto_update_minutes': ?autoUpdateMinutes,
   }, _slow);
 
   Future<void> updateXraySubscription(
@@ -462,11 +496,13 @@ class CoreApi {
     String? url,
     bool? enabled,
     bool? autoUpdate,
+    int? autoUpdateMinutes,
   }) => _json('PUT', '/api/xray/subscriptions/${_seg(id)}', {
     'name': ?name,
     'url': ?url,
     'enabled': ?enabled,
     'auto_update': ?autoUpdate,
+    'auto_update_minutes': ?autoUpdateMinutes,
   });
 
   Future<void> deleteXraySubscription(
@@ -542,19 +578,89 @@ class CoreApi {
   Future<LocationList> locations() async =>
       LocationList.fromJson(await _json('GET', '/api/locations'));
 
-  /// Tests the real delay of [codes] (all when empty) through the tunnel;
-  /// the proxy must run (409 otherwise). It can take two minutes.
-  /// [fresh] measures every location: a person pressed the button. Without
-  /// it the core keeps the last figure of a location that was slow lately.
-  Future<LocationList> pingLocations(
+  /// The data used each day, through the VPN and directly, newest first.
+  Future<DataUsage> usage() async =>
+      DataUsage.fromJson(await _json('GET', '/api/usage'));
+
+  /// Forgets every day of the data usage; counting starts from zero.
+  Future<DataUsage> resetUsage() async =>
+      DataUsage.fromJson(await _json('DELETE', '/api/usage'));
+
+  /// Tests the real delay of [codes] (all when empty) through the tunnel
+  /// and reports it as it goes: the order, each location as its result
+  /// comes, and the result last. It can take two minutes. [fresh] measures
+  /// every location: a person pressed the button. Without it the core
+  /// keeps the last figure of a location that was slow lately. A separate
+  /// connection, so cancelling the subscription closes it, which stops the
+  /// test in the core.
+  Stream<PingEvent> pingLocationsLive(
     List<String> codes, {
     bool fresh = false,
-  }) async => LocationList.fromJson(
-    await _json('POST', '/api/locations/ping', {
-      'codes': codes,
-      'fresh': fresh,
-    }, _slowest),
-  );
+  }) {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 3)
+      ..findProxy = (_) => 'DIRECT';
+    late final StreamController<PingEvent> events;
+    var cancelled = false;
+    events = StreamController<PingEvent>(
+      onListen: () async {
+        try {
+          final req = await client
+              .postUrl(endpoint.baseUri.replace(path: '/api/locations/ping'))
+              .timeout(_normal);
+          req.headers.set('X-Local-Token', endpoint.token);
+          req.headers.contentType = ContentType.json;
+          req.write(
+            jsonEncode({'codes': codes, 'fresh': fresh, 'stream': true}),
+          );
+          final res = await req.close().timeout(_slow);
+          final lines = res
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              // The longest wait between two records: one location tried
+              // a second time, which gives up within a minute.
+              .timeout(_slow);
+          if (res.statusCode != 200) {
+            final body = await lines.join('\n');
+            String message = 'HTTP ${res.statusCode}';
+            try {
+              if (jsonDecode(body) case {'error': final String e}) message = e;
+            } on FormatException {
+              // Not JSON: the status says enough.
+            }
+            throw CoreApiException(res.statusCode, message);
+          }
+          await for (final line in lines) {
+            if (cancelled) break;
+            if (line.isEmpty) continue;
+            final event = jsonDecode(line);
+            if (event is Map<String, Object?>) {
+              events.add(PingEvent.fromJson(event));
+            }
+          }
+        } catch (error) {
+          if (!cancelled) {
+            events.addError(
+              error is CoreApiException
+                  ? error
+                  : const CoreApiException(
+                      0,
+                      'The delay test connection ended unexpectedly.',
+                    ),
+            );
+          }
+        } finally {
+          client.close(force: true);
+          if (!cancelled) unawaited(events.close());
+        }
+      },
+      onCancel: () {
+        cancelled = true;
+        client.close(force: true);
+      },
+    );
+    return events.stream;
+  }
 
   /// Chooses the location: a country code, `fastest`, or empty for the
   /// recommended one. The proxy restarts.

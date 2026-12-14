@@ -5,6 +5,7 @@
     <string name="notification_no_network">Nincs internetkapcsolat</string>
     <string name="notification_proxy">Csak proxy · %1$s</string>
     <string name="notification_stop">Kapcsolat bontása</string>
+    <string name="notification_restart">Újraindítás</string>
     <!-- The home-screen widget: its name and description in the widget
          picker, and what its button does (for screen readers). -->
     <string name="widget_label">Gyors csatlakozás</string>
